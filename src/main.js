@@ -256,6 +256,20 @@ function initDownloadLogic() {
   if (heroVerChip) heroVerChip.textContent = `v${appConfig.version} (${appConfig.apkSizeFormatted})`;
   if (metaMinAndroid) metaMinAndroid.textContent = appConfig.minAndroid;
 
+  // Dynamically sync metadata with live version manifest
+  fetch('/version.json?t=' + Date.now())
+    .then(res => res.json())
+    .then(manifest => {
+      if (manifest && manifest.versionName) {
+        if (metaVersion) metaVersion.textContent = `v${manifest.versionName}`;
+        const sizeMb = manifest.apkSizeBytes ? (manifest.apkSizeBytes / (1024 * 1024)).toFixed(1) + ' MB' : appConfig.apkSizeFormatted;
+        if (metaSize) metaSize.textContent = sizeMb;
+        if (heroVerChip) heroVerChip.textContent = `v${manifest.versionName} (${sizeMb})`;
+        if (mainBtnText) mainBtnText.textContent = `Download APK (${sizeMb})`;
+      }
+    })
+    .catch(() => {/* fallback to appConfig values */});
+
   const isReady = appConfig.download?.isReleaseReady;
   const apkUrl = appConfig.download?.apkUrl;
   const filename = appConfig.download?.filename || 'Netchat.apk';

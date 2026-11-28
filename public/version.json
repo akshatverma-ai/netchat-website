@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.1",
-  "versionCode": 22,
+  "versionName": "1.2.2",
+  "versionCode": 23,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-11-28",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68194586,
-  "sha256": "E3A85D174A1006EF4A1E979DF26856CE12F9E1B9013CCF7D40B2BC1CA2C412AE",
-  "releaseNotes": "• Official Release v1.2.1 (Build 22)\n• Real-Time WebRTC Voice & Video Calling Fixes\n• Audio Routing (Earpiece, Speakerphone, Headsets)\n• Front/Back Camera Flipping & Video Track Synchronization\n• Incoming Ringtone, Vibrator Alerts & Outgoing Ringback\n• Reliable Firestore Signaling (Offer/Answer Race Condition Resolved)\n• Multi-Device Push Relay & Zero Paid Tier / ₹0 Spark Forever",
+  "apkSizeBytes": 68194618,
+  "sha256": "62989FD0E2BFBD624EF2CD5D0092F6D7236C08E0BB9DC9463AD21FDC4A0D206C",
+  "releaseNotes": "• Official Release v1.2.2 (Build 23)\n• Fixed Android 14/15 caller crash on voice & video call initiation\n• Resolved Foreground Service type restrictions & added MANAGE_OWN_CALLS\n• Robust SurfaceViewRenderer Compose lifecycle management\n• Reliable in-app OTA UpdateManager with unknown-app permission guidance\n• Direct official website download delivery with verified SHA-256 integrity\n• Preserved existing SQLite accounts, chats, keys, and zero paid tier",
   "isMandatory": false
 }
