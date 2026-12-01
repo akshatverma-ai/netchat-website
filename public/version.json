@@ -2,10 +2,10 @@
   "versionName": "1.2.2",
   "versionCode": 23,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-11-28",
+  "releaseDate": "2026-12-01",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68194618,
-  "sha256": "62989FD0E2BFBD624EF2CD5D0092F6D7236C08E0BB9DC9463AD21FDC4A0D206C",
-  "releaseNotes": "• Official Release v1.2.2 (Build 23)\n• Fixed Android 14/15 caller crash on voice & video call initiation\n• Resolved Foreground Service type restrictions & added MANAGE_OWN_CALLS\n• Robust SurfaceViewRenderer Compose lifecycle management\n• Reliable in-app OTA UpdateManager with unknown-app permission guidance\n• Direct official website download delivery with verified SHA-256 integrity\n• Preserved existing SQLite accounts, chats, keys, and zero paid tier",
+  "apkSizeBytes": 68359085,
+  "sha256": "9723B1638D32B5F7EF4AF283969A8AA210C1764D85037C52A5F163A10620EAC4",
+  "releaseNotes": "• Official Release v1.2.2 (Build 23)\n• Fixed Android 14/15 Foreground Service crashes & permission handling on Voice/Video calls\n• Fixed 2-way WebRTC audio/video setup, Main-thread video renderer attachment & safe teardown\n• Removed dead TURN blackhole entries and non-blocking push dispatch for faster ICE/SDP handshake\n• Reliable in-app OTA UpdateManager & direct APK delivery preserving SQLite chats and accounts",
   "isMandatory": false
 }
