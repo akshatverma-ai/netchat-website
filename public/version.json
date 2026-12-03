@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.2",
-  "versionCode": 23,
+  "versionName": "1.2.3",
+  "versionCode": 24,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-01",
+  "releaseDate": "2026-12-03",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68359085,
-  "sha256": "9723B1638D32B5F7EF4AF283969A8AA210C1764D85037C52A5F163A10620EAC4",
-  "releaseNotes": "• Official Release v1.2.2 (Build 23)\n• Fixed Android 14/15 Foreground Service crashes & permission handling on Voice/Video calls\n• Fixed 2-way WebRTC audio/video setup, Main-thread video renderer attachment & safe teardown\n• Removed dead TURN blackhole entries and non-blocking push dispatch for faster ICE/SDP handshake\n• Reliable in-app OTA UpdateManager & direct APK delivery preserving SQLite chats and accounts",
+  "apkSizeBytes": 68211004,
+  "sha256": "07C7AE7C7D7C9F3A39AEA41A89712EFB87A80EDCF6062DF81E3302C6DD12F844",
+  "releaseNotes": "• Official Release v1.2.3 (Build 24)\n• Fixed incoming ringtone and vibration continuing after answering a voice or video call\n• Switched CallService foreground updates to a dedicated silent ongoing-call channel (no re-ringing on timer updates)\n• Immediate dismissal of incoming call notification & ringback tone stop when connected\n• Reliable in-app OTA update preserving all local SQLite chats and Google account sessions",
   "isMandatory": false
 }
