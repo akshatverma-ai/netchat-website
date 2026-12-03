@@ -1,6 +1,13 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/Netchat-Setup.exe",
+      "destination": "https://github.com/akshatverma-ai/netchat-website/releases/download/desktop-v1.2.2/Netchat-Setup.exe",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/app",
