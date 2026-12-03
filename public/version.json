@@ -4,8 +4,8 @@
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-03",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68211004,
-  "sha256": "07C7AE7C7D7C9F3A39AEA41A89712EFB87A80EDCF6062DF81E3302C6DD12F844",
-  "releaseNotes": "• Official Release v1.2.3 (Build 24)\n• Fixed incoming ringtone and vibration continuing after answering a voice or video call\n• Switched CallService foreground updates to a dedicated silent ongoing-call channel (no re-ringing on timer updates)\n• Immediate dismissal of incoming call notification & ringback tone stop when connected\n• Reliable in-app OTA update preserving all local SQLite chats and Google account sessions",
+  "apkSizeBytes": 68503206,
+  "sha256": "967246722D17F785D8938A55CF6E4993A4FD58D301F8D044B833F8B0C1A27C2C",
+  "releaseNotes": "• Official Release v1.2.3 (Build 24)\n• Fixed photo & video uploads and downloads across Android & Web/Desktop (authenticated Coil/OkHttp media loading, exact Supabase object key alignment, video frame previews & ExoPlayer signed URL playback)\n• Fixed incoming ringtone and vibration continuing after answering a voice or video call\n• Switched CallService foreground updates to a silent ongoing-call channel & dismissed ringing alerts on answer\n• Reliable in-app OTA update preserving local SQLite chats and Google sessions",
   "isMandatory": false
 }

@@ -1690,11 +1690,29 @@ function getMessageStatusForUi(msg, peerUid) {
 function hydrateMediaNode(container, msg) {
   if (!msg.mediaUrl || msg.deletedForEveryone) return;
   const cached = resolvedMediaUrls.get(msg.id);
+
+  const renderRetry = (label = 'Tap to retry media') => {
+    container.innerHTML = `
+      <div class="nc-media-placeholder">
+        <span>${escapeHtml(label)}</span>
+        <button type="button" class="nc-btn-secondary" style="padding:4px 12px; font-size:11.5px;">Retry</button>
+      </div>
+    `;
+    container.querySelector('button')?.addEventListener('click', () => {
+      resolvedMediaUrls.delete(msg.id);
+      hydrateMediaNode(container, msg);
+    });
+  };
+
   const attach = (url) => {
-    if (!url) return;
+    if (!url) {
+      renderRetry('Media URL unavailable');
+      return;
+    }
     if (msg.type === 'IMAGE') {
-      container.innerHTML = `<img src="${escapeHtml(url)}" class="nc-media-img" alt="Photo">`;
-      container.querySelector('img')?.addEventListener('click', () => {
+      container.innerHTML = `<img src="${escapeHtml(url)}" class="nc-media-img" alt="Photo" loading="lazy">`;
+      const imgEl = container.querySelector('img');
+      imgEl?.addEventListener('click', () => {
         const modal = document.getElementById('webImageModal');
         const img = document.getElementById('webImagePreview');
         if (img && modal) {
@@ -1702,8 +1720,19 @@ function hydrateMediaNode(container, msg) {
           modal.style.display = 'flex';
         }
       });
+      imgEl?.addEventListener('error', () => renderRetry('Could not load photo'));
     } else if (msg.type === 'VIDEO') {
-      container.innerHTML = `<video src="${escapeHtml(url)}" class="nc-media-video" controls playsinline preload="metadata"></video>`;
+      const videoSrc = url.includes('#') ? url : `${url}#t=0.1`;
+      container.innerHTML = `<video src="${escapeHtml(videoSrc)}" class="nc-media-video" controls playsinline preload="metadata"></video>`;
+      const vidEl = container.querySelector('video');
+      vidEl?.addEventListener('error', () => {
+        container.innerHTML = `
+          <div class="nc-media-placeholder">
+            <span>Video preview unavailable</span>
+            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="nc-btn-secondary" style="padding:4px 12px; font-size:11.5px;">Open Video</a>
+          </div>
+        `;
+      });
     } else if (msg.type === 'VOICE') {
       container.innerHTML = `<div class="nc-voice-box"><audio src="${escapeHtml(url)}" controls preload="metadata"></audio></div>`;
     } else if (msg.type === 'DOCUMENT') {
@@ -1729,17 +1758,17 @@ function hydrateMediaNode(container, msg) {
     return;
   }
 
-  container.innerHTML = `<div style="font-size:12px; opacity:0.75; padding:4px 0;">Loading ${escapeHtml(msg.type.toLowerCase())}...</div>`;
+  container.innerHTML = `<div class="nc-media-placeholder"><div class="nc-spinner" style="width:22px; height:22px;"></div><span>Loading ${escapeHtml(msg.type.toLowerCase())}...</span></div>`;
   resolveMediaDownloadUrl(msg.mediaUrl)
     .then((url) => {
       if (url) {
         resolvedMediaUrls.set(msg.id, url);
         attach(url);
+      } else {
+        renderRetry('Media not found');
       }
     })
-    .catch(() => {
-      container.innerHTML = `<div style="font-size:12px; color:#FCA5A5;">Unable to load media</div>`;
-    });
+    .catch(() => renderRetry('Unable to load media'));
 }
 
 function renderMessages() {
@@ -1751,7 +1780,7 @@ function renderMessages() {
   const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 140;
 
   const fingerprint = msgs
-    .map((m) => `${m.id}:${m.text}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid)}`)
+    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid)}`)
     .join('|');
   if (area.dataset.fingerprint === fingerprint && area.dataset.chatId === conv.chatId) {
     return;
@@ -1788,7 +1817,7 @@ function renderMessages() {
 
     const isOut = msg.senderId === currentUser?.uid;
     const status = getMessageStatusForUi(msg, conv.peerUid);
-    const sig = `${msg.text}|${msg.edited}|${msg.deletedForEveryone}|${status}`;
+    const sig = `${msg.text}|${msg.mediaUrl || ''}|${msg.edited}|${msg.deletedForEveryone}|${status}`;
     const existing = existingNodes.get(msg.id);
 
     if (existing && existing.dataset.sig === sig) {

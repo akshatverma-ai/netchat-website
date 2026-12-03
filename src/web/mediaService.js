@@ -177,7 +177,8 @@ export async function uploadMediaFile({ chatId, messageId, mediaType, file, onPr
       chatId,
       messageId,
       mediaType,
-      fileName: cleanFileName,
+      // Omit extension in object key so GET /v1/media/{chatId}/{messageId} matches exact Supabase objectPath
+      fileName: messageId,
       fileSizeBytes: file.size,
       mimeType,
     }),

@@ -196,6 +196,10 @@ export async function sendMediaMessage({
     onProgress,
   });
 
+  if (!uploaded?.mediaUrl || !uploaded.mediaUrl.startsWith('http')) {
+    throw new Error('Media upload did not return a valid HTTPS URL.');
+  }
+
   const now = Timestamp.now();
   const payload = {
     id: msgId,
@@ -424,6 +428,18 @@ export class NetchatWebStore {
           const deliveredTo = Array.isArray(data.deliveredTo) ? data.deliveredTo : [];
           const readBy = Array.isArray(data.readBy) ? data.readBy : [];
 
+          const rawMediaUrl =
+            data.mediaUrl ||
+            data.imageUrl ||
+            data.videoUrl ||
+            data.fileUrl ||
+            data.url ||
+            data.attachmentUrl ||
+            null;
+          const resolvedMediaUrl = rawMediaUrl && rawMediaUrl.startsWith('/v1/media/')
+            ? `https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media${rawMediaUrl}`
+            : rawMediaUrl;
+
           list.push({
             id: data.id || d.id,
             chatId,
@@ -431,8 +447,8 @@ export class NetchatWebStore {
             recipientId,
             senderEmail: data.senderEmail || '',
             text: data.text || '',
-            type: data.type || 'TEXT',
-            mediaUrl: data.mediaUrl || null,
+            type: String(data.type || 'TEXT').toUpperCase(),
+            mediaUrl: resolvedMediaUrl,
             fileName: data.fileName || null,
             fileSizeBytes: data.fileSizeBytes || 0,
             audioDurationSeconds: data.audioDurationSeconds || 0,
