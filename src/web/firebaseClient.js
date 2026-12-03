@@ -241,3 +241,50 @@ export async function signOutUser() {
   await updatePresence(false);
   await signOut(auth);
 }
+
+export async function getCurrentUserProfile() {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateCurrentUserProfile(displayName, statusMessage) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('User is not authenticated.');
+  const cleanName = String(displayName || '').trim().slice(0, 60);
+  const cleanStatus = String(statusMessage || '').trim().slice(0, 140);
+  if (!cleanName) throw new Error('Display name cannot be empty.');
+  const now = Timestamp.now();
+
+  await updateDoc(doc(db, 'users', user.uid), {
+    displayName: cleanName,
+    statusMessage: cleanStatus || 'Offline mesh ready',
+    updatedAt: now,
+  });
+
+  try {
+    await updateDoc(doc(db, 'public_profiles', user.uid), {
+      displayName: cleanName,
+      lastSeen: now,
+    });
+  } catch {
+    // ignore if missing
+  }
+
+  if (user.email && user.emailVerified) {
+    try {
+      await updateDoc(doc(db, 'email_lookup', user.email.trim().toLowerCase()), {
+        displayName: cleanName,
+        updatedAt: now,
+      });
+    } catch {
+      // ignore if missing
+    }
+  }
+  return { displayName: cleanName, statusMessage: cleanStatus || 'Offline mesh ready' };
+}

@@ -2,9 +2,9 @@ import {
   observeAuth,
   checkGoogleRedirectResult,
   signInWithGoogle,
-  sendPhoneOtp,
-  verifyPhoneOtp,
   syncCurrentUserRegistration,
+  getCurrentUserProfile,
+  updateCurrentUserProfile,
   updatePresence,
   signOutUser,
 } from './firebaseClient.js';
@@ -34,17 +34,26 @@ const docPickerInput = document.getElementById('docPickerInput');
 const toastEl = document.getElementById('webToast');
 
 let currentUser = null;
+let userDocProfile = null;
 let store = null;
 let callController = null;
 let typingUnsub = null;
 let typingTimeout = null;
 
 let appState = {
+  activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
   conversations: [],
   activeChatId: null,
   messages: [],
-  filter: 'all', // 'all' | 'unread'
+  filter: 'all', // 'all' | 'unread' | 'groups' | 'favorites'
   searchQuery: '',
+  callsFilter: 'all', // 'all' | 'missed'
+  callLogs: [],
+  groupsFilter: 'all', // 'all' | 'my_groups' | 'join_requests' | 'status_updates'
+  groupsSearch: '',
+  groups: [],
+  statusUpdates: [],
+  isBridgeActive: false,
   isPeerTyping: false,
   replyTo: null,
   uploadProgress: null,
@@ -52,11 +61,11 @@ let appState = {
 };
 
 const resolvedMediaUrls = new Map();
-let deferredPwaPrompt = null;
 let mediaRecorder = null;
 let recordedChunks = [];
 let recordTimerInterval = null;
 let recordSeconds = 0;
+let lastLoggedCallId = null;
 
 function escapeHtml(str = '') {
   return String(str)
@@ -96,6 +105,40 @@ function formatDuration(sec = 0) {
   return `${m}:${s}`;
 }
 
+function loadUserLocalState(uid) {
+  try {
+    const calls = JSON.parse(localStorage.getItem(`nc_calls_${uid}`) || '[]');
+    const groups = JSON.parse(localStorage.getItem(`nc_groups_${uid}`) || '[]');
+    const statuses = JSON.parse(localStorage.getItem(`nc_statuses_${uid}`) || '[]');
+    const bridge = localStorage.getItem(`nc_bridge_${uid}`) === '1';
+    appState.callLogs = Array.isArray(calls) ? calls : [];
+    appState.groups = Array.isArray(groups) ? groups : [];
+    appState.statusUpdates = Array.isArray(statuses) ? statuses : [];
+    appState.isBridgeActive = bridge;
+  } catch {
+    appState.callLogs = [];
+    appState.groups = [];
+    appState.statusUpdates = [];
+    appState.isBridgeActive = false;
+  }
+}
+
+function saveUserCalls() {
+  if (!currentUser) return;
+  try {
+    localStorage.setItem(`nc_calls_${currentUser.uid}`, JSON.stringify(appState.callLogs.slice(0, 50)));
+  } catch {}
+}
+
+function saveUserGroupsAndStatuses() {
+  if (!currentUser) return;
+  try {
+    localStorage.setItem(`nc_groups_${currentUser.uid}`, JSON.stringify(appState.groups));
+    localStorage.setItem(`nc_statuses_${currentUser.uid}`, JSON.stringify(appState.statusUpdates));
+  } catch {}
+}
+
+/* Exact NetchatLogoView 4-petal circles (GlassComponents.kt & Color.kt) */
 function logoSvg(size = 34) {
   return `
     <svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none">
@@ -107,234 +150,163 @@ function logoSvg(size = 34) {
   `;
 }
 
-// Register PWA Service Worker & Capture Install Prompt
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
-}
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredPwaPrompt = e;
-  document.querySelectorAll('[data-pwa-install]').forEach((btn) => {
-    btn.style.display = 'inline-flex';
-  });
-});
-
-async function triggerPwaInstall() {
-  if (!deferredPwaPrompt) return;
-  deferredPwaPrompt.prompt();
-  const res = await deferredPwaPrompt.userChoice.catch(() => null);
-  if (res?.outcome === 'accepted') {
-    showToast('Installing Netchat desktop app...');
-    document.querySelectorAll('[data-pwa-install]').forEach((btn) => {
-      btn.style.display = 'none';
-    });
-  }
-  deferredPwaPrompt = null;
-}
-
-/* ================= AUTH VIEW ================= */
+/* ================= 1. EXACT PHONEAUTHSCREEN.KT ================= */
 function renderAuthView() {
   rootEl.innerHTML = `
     <div class="nc-auth-shell">
-      <div class="nc-auth-card">
-        <div class="nc-auth-logo-ring">${logoSvg(56)}</div>
-        <h1>Netchat</h1>
-        <p class="nc-auth-sub">Decentralized Peer-to-Peer &amp; Mesh Messenger — synced with your Google or Phone account.</p>
+      <div class="nc-auth-inner">
+        <div class="nc-auth-logo-ring">${logoSvg(72)}</div>
+        <h1 class="nc-auth-title">Netchat</h1>
+        <p class="nc-auth-sub">Decentralized Peer-to-Peer &amp; Mesh Messenger</p>
 
-        <button type="button" id="googleSignInBtn" class="nc-btn-google">
-          <svg width="20" height="20" viewBox="0 0 48 48">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-          </svg>
-          <span>Continue with Google</span>
-        </button>
-
-        <div class="nc-auth-divider">or Phone OTP (legacy accounts)</div>
-
-        <div class="nc-phone-box" id="phoneAuthBox">
-          <div style="display:flex; gap:8px;">
-            <input type="tel" id="phoneNumberInput" class="nc-input" placeholder="+91 9876543210">
-            <button type="button" id="sendOtpBtn" class="nc-btn-secondary" style="flex-shrink:0;">Send OTP</button>
-          </div>
-          <div id="otpVerifyRow" style="display:none; gap:8px;">
-            <input type="text" id="otpCodeInput" class="nc-input" placeholder="6-digit OTP" maxlength="6">
-            <button type="button" id="verifyOtpBtn" class="nc-btn-primary" style="flex-shrink:0;">Verify</button>
-          </div>
+        <div class="nc-auth-card">
+          <button type="button" id="googleSignInBtn" class="nc-btn-google">
+            <svg width="22" height="22" viewBox="0 0 48 48">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            </svg>
+            <span id="googleBtnLabel">Continue with Google</span>
+          </button>
         </div>
 
-        <div id="authErrorBox" class="nc-auth-error" style="display:none;"></div>
-
-        <div class="nc-auth-links">
-          <a href="/">← Back to APK Download</a>
-          <button type="button" data-pwa-install id="authInstallBtn" class="nc-btn-secondary" style="display:${deferredPwaPrompt ? 'inline-flex' : 'none'}; padding:6px 12px; font-size:12px;">Install Desktop App</button>
+        <div id="authErrorBox" class="nc-auth-error" style="display:none;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0; color:#EF4444;">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span id="authErrorText" style="flex:1;"></span>
+          <button type="button" id="dismissAuthErrBtn" style="background:transparent; border:none; cursor:pointer; color:#64748B;">✕</button>
         </div>
       </div>
     </div>
   `;
 
   const errBox = document.getElementById('authErrorBox');
+  const errText = document.getElementById('authErrorText');
   const setErr = (msg) => {
-    if (!errBox) return;
+    if (!errBox || !errText) return;
     if (!msg) {
       errBox.style.display = 'none';
-      errBox.textContent = '';
+      errText.textContent = '';
     } else {
-      errBox.style.display = 'block';
-      errBox.textContent = msg;
+      errBox.style.display = 'flex';
+      errText.textContent = msg;
     }
   };
-
-  document.getElementById('authInstallBtn')?.addEventListener('click', triggerPwaInstall);
+  document.getElementById('dismissAuthErrBtn')?.addEventListener('click', () => setErr(''));
 
   const googleBtn = document.getElementById('googleSignInBtn');
+  const googleLabel = document.getElementById('googleBtnLabel');
   googleBtn?.addEventListener('click', async () => {
     setErr('');
     googleBtn.disabled = true;
+    if (googleLabel) googleLabel.textContent = 'Connecting...';
     try {
       await signInWithGoogle();
     } catch (err) {
       googleBtn.disabled = false;
+      if (googleLabel) googleLabel.textContent = 'Continue with Google';
       if (err?.code === 'auth/unauthorized-domain') {
-        setErr(`Domain '${window.location.hostname}' must be added under Firebase Console -> Authentication -> Settings -> Authorized domains.`);
+        setErr(`Domain '${window.location.hostname}' is not authorized in Firebase Console -> Authentication -> Authorized domains.`);
       } else if (err?.code !== 'auth/popup-closed-by-user') {
         setErr(err?.message || 'Google sign-in failed.');
       }
     }
   });
-
-  document.getElementById('sendOtpBtn')?.addEventListener('click', async () => {
-    const phone = document.getElementById('phoneNumberInput')?.value || '';
-    if (!phone.trim()) {
-      setErr('Enter your phone number with country code (e.g. +91...).');
-      return;
-    }
-    setErr('');
-    try {
-      await sendPhoneOtp(phone);
-      const row = document.getElementById('otpVerifyRow');
-      if (row) row.style.display = 'flex';
-      showToast('Verification OTP sent.');
-    } catch (err) {
-      setErr(err?.message || 'Failed to send OTP.');
-    }
-  });
-
-  document.getElementById('verifyOtpBtn')?.addEventListener('click', async () => {
-    const code = document.getElementById('otpCodeInput')?.value || '';
-    setErr('');
-    try {
-      await verifyPhoneOtp(code);
-    } catch (err) {
-      setErr(err?.message || 'Invalid OTP code.');
-    }
-  });
 }
 
-/* ================= WORKSPACE SHELL ================= */
+/* ================= 2. WORKSPACE + EXACT NETCHATSIDEBARRAIL ================= */
+function renderRailNavState() {
+  document.querySelectorAll('.nc-rail-btn[data-rail-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.railTab === appState.activeTab);
+  });
+  document.getElementById('railAvatarBox')?.classList.toggle('active', appState.activeTab === 'profile');
+}
+
 function renderWorkspaceSkeleton() {
-  const name = currentUser.displayName || currentUser.email?.split('@')[0] || currentUser.phoneNumber || 'You';
-  const email = currentUser.email || currentUser.phoneNumber || '';
+  const displayName =
+    userDocProfile?.displayName ||
+    currentUser.displayName ||
+    currentUser.email?.split('@')[0] ||
+    'You';
   const avatarHtml = currentUser.photoURL
-    ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="${escapeHtml(name)}">`
-    : escapeHtml((name[0] || 'U').toUpperCase());
+    ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="${escapeHtml(displayName)}">`
+    : escapeHtml((displayName[0] || 'N').toUpperCase());
 
   rootEl.innerHTML = `
     <div id="ncAppShell" class="nc-app-shell">
+      <!-- Exact NetchatSidebarRail (GlassComponents.kt lines 412-619) -->
       <nav class="nc-nav-rail" aria-label="Netchat Navigation">
         <div class="nc-rail-top">
-          <a href="/" class="nc-rail-logo" title="Netchat Landing Page">${logoSvg(24)}</a>
+          <button type="button" class="nc-rail-logo" id="railLogoBtn" title="Netchat">
+            ${logoSvg(32)}
+          </button>
+
           <div class="nc-rail-items">
-            <button type="button" class="nc-rail-btn active" title="Chats">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-            </button>
-            <button type="button" class="nc-rail-btn" id="railNewChatBtn" title="New Chat (Search Gmail)">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
-              </svg>
-            </button>
-            <a href="/" class="nc-rail-btn" title="Download Android APK">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-              </svg>
-            </a>
-          </div>
-        </div>
-        <div class="nc-rail-bottom">
-          <div class="nc-avatar-wrap" title="${escapeHtml(name)}">
-            <div class="nc-avatar" style="width:36px; height:36px; font-size:13px; background: linear-gradient(135deg, #8B5CF6, #EC4899);">
-              ${avatarHtml}
+            <div class="nc-rail-item-wrap">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'chats' ? 'active' : ''}" data-rail-tab="chats" title="Chats">
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
+                </svg>
+              </button>
             </div>
-            <span class="nc-online-dot" style="width:10px; height:10px;"></span>
+
+            <div class="nc-rail-item-wrap">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'calls' ? 'active' : ''}" data-rail-tab="calls" title="Calls">
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="nc-rail-item-wrap">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'nearby' ? 'active' : ''}" data-rail-tab="nearby" title="Nearby Mesh">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24">
+                  <path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/>
+                  <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/><path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+                </svg>
+              </button>
+              <span class="nc-rail-dot"></span>
+            </div>
+
+            <div class="nc-rail-item-wrap">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'groups' ? 'active' : ''}" data-rail-tab="groups" title="Groups">
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="nc-rail-item-wrap">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'outbox' ? 'active' : ''}" data-rail-tab="outbox" title="Offline Outbox">
+                <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
+
+        <button type="button" class="nc-rail-profile-btn" data-rail-tab="profile" title="Profile &amp; Node Info">
+          <div id="railAvatarBox" class="nc-rail-avatar ${appState.activeTab === 'profile' ? 'active' : ''}">
+            ${avatarHtml}
+          </div>
+          <span class="nc-rail-profile-dot"></span>
+        </button>
       </nav>
 
-      <aside class="nc-sidebar">
-        <div class="nc-sidebar-header">
-          <div class="nc-sidebar-title-wrap">
-            <div class="nc-avatar-wrap">
-              <div class="nc-avatar" style="width:40px; height:40px; font-size:15px; background: linear-gradient(135deg, #8B5CF6, #EC4899);">
-                ${avatarHtml}
-              </div>
-              <span class="nc-online-dot" style="width:11px; height:11px;"></span>
-            </div>
-            <div style="min-width:0;">
-              <div class="nc-chats-heading">Chats</div>
-              <div class="nc-me-sub">${escapeHtml(email || name)}</div>
-            </div>
-          </div>
+      <!-- Left Screen Host matching Android Chats / Calls / Nearby / Groups / Outbox / Profile -->
+      <aside id="tabPaneHost" class="nc-sidebar"></aside>
 
-          <div class="nc-icon-actions">
-            <button type="button" class="nc-fab-btn" id="newChatBtn" title="New Chat (Search Gmail)">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                <path d="M12 5v14M5 12h14"/>
-              </svg>
-            </button>
-            <button type="button" class="nc-icon-btn" data-pwa-install id="sidebarInstallBtn" title="Install Netchat Desktop App" style="display:${deferredPwaPrompt ? 'inline-flex' : 'none'};">
-              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><rect x="3" y="17" width="18" height="4" rx="1"/>
-              </svg>
-            </button>
-            <button type="button" class="nc-icon-btn" id="logoutBtn" title="Sign Out">
-              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="nc-sidebar-tools">
-          <div class="nc-search-wrap">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input type="text" id="chatSearchInput" class="nc-search-input" placeholder="Search conversations...">
-          </div>
-          <div class="nc-filter-tabs">
-            <button type="button" class="nc-tab-pill active" data-filter="all">All</button>
-            <button type="button" class="nc-tab-pill" data-filter="unread">Unread</button>
-          </div>
-        </div>
-
-        <div id="chatListEl" class="nc-chat-list"></div>
-
-        <div class="nc-sidebar-footer">
-          <a href="/">Download Android APK</a>
-          <span>Netchat • v1.2.2</span>
-        </div>
-      </aside>
-
+      <!-- Right Detail Pane (ChatDetailScreen.kt) -->
       <main id="mainPaneEl" class="nc-main-pane">
         <div id="welcomePane" class="nc-welcome-pane">
-          <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:12px;">${logoSvg(50)}</div>
+          <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:16px;">${logoSvg(56)}</div>
           <h2>Netchat</h2>
-          <p>Real-time messaging, encrypted media via Supabase Storage, and browser-to-mobile WebRTC voice &amp; video calling — synced directly with your Android account.</p>
-          <button type="button" id="welcomeNewChatBtn" class="nc-btn-primary">Start or Search Chat by Gmail</button>
+          <p>Decentralized Peer-to-Peer &amp; Mesh Messenger</p>
+          <button type="button" id="welcomeNewChatBtn" class="nc-btn-primary">Start New Chat</button>
         </div>
 
         <div id="activeChatShell" style="display:none; flex-direction:column; height:100%; min-height:0;">
@@ -345,9 +317,7 @@ function renderWorkspaceSkeleton() {
                   <polyline points="15 18 9 12 15 6"/>
                 </svg>
               </button>
-              <div class="nc-avatar-wrap">
-                <div id="peerHeaderAvatar" class="nc-avatar" style="width:40px; height:40px; font-size:15px;"></div>
-              </div>
+              <div id="peerHeaderAvatar" class="nc-avatar" style="width:40px; height:40px; font-size:15px;"></div>
               <div style="min-width:0;">
                 <div id="peerHeaderName" class="nc-me-name">Contact</div>
                 <div id="peerHeaderStatus" class="nc-peer-status">Offline</div>
@@ -355,7 +325,7 @@ function renderWorkspaceSkeleton() {
             </div>
 
             <div class="nc-icon-actions">
-              <button type="button" id="savePeerBtn" class="nc-unsaved-pill" style="display:none;">+ Save Contact</button>
+              <button type="button" id="savePeerBtn" class="nc-unsaved-pill" style="display:none;">+ Save</button>
               <button type="button" id="voiceCallBtn" class="nc-icon-btn" title="Voice Call">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
@@ -385,12 +355,12 @@ function renderWorkspaceSkeleton() {
           </div>
 
           <div class="nc-composer">
-            <button type="button" id="attachMediaBtn" class="nc-icon-btn" title="Send Photo or Video">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+            <button type="button" id="attachMediaBtn" class="nc-composer-plus" title="Attach Photo or Video">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14"/>
               </svg>
             </button>
-            <button type="button" id="attachDocBtn" class="nc-icon-btn" title="Send PDF or Document">
+            <button type="button" id="attachDocBtn" class="nc-icon-btn" style="width:34px; height:34px; border:none; background:transparent;" title="Send PDF or Document">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
               </svg>
@@ -400,20 +370,20 @@ function renderWorkspaceSkeleton() {
               <span><span class="nc-rec-dot"></span>Recording voice note <strong id="recTimerLabel">00:00</strong></span>
               <div style="display:flex; gap:8px;">
                 <button type="button" id="cancelVoiceBtn" class="nc-btn-secondary" style="padding:4px 10px; font-size:12px;">Cancel</button>
-                <button type="button" id="sendVoiceBtn" class="nc-btn-primary" style="padding:4px 12px; font-size:12px;">Send</button>
+                <button type="button" id="sendVoiceBtn" class="nc-btn-primary" style="height:28px; padding:0 12px; font-size:12px;">Send</button>
               </div>
             </div>
 
-            <textarea id="composerInput" class="nc-composer-input" rows="1" placeholder="Type a message..."></textarea>
+            <textarea id="composerInput" class="nc-composer-input" rows="1" placeholder="Message..."></textarea>
 
-            <button type="button" id="micBtn" class="nc-icon-btn" title="Record Voice Note">
+            <button type="button" id="micBtn" class="nc-icon-btn" style="width:34px; height:34px; border:none; background:transparent;" title="Record Voice Note">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
               </svg>
             </button>
 
             <button type="button" id="sendMsgBtn" class="nc-send-btn" title="Send">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
               </svg>
             </button>
@@ -422,11 +392,11 @@ function renderWorkspaceSkeleton() {
       </main>
     </div>
 
-    <!-- New Chat / Gmail Lookup Modal -->
+    <!-- New Chat Modal (NewChatScreen.kt Gmail lookup) -->
     <div id="newChatModal" class="nc-modal-backdrop" style="display:none;">
       <div class="nc-modal">
         <h3>Start New Chat</h3>
-        <p>Enter a contact's verified Netchat Gmail address to look them up securely and start chatting or calling.</p>
+        <p>Enter a registered Netchat Gmail address to verify the contact and start chatting.</p>
         <div style="display:flex; gap:8px; margin-bottom:12px;">
           <input type="email" id="lookupEmailInput" class="nc-input" placeholder="friend@gmail.com">
           <button type="button" id="lookupEmailBtn" class="nc-btn-primary" style="flex-shrink:0;">Search</button>
@@ -438,10 +408,15 @@ function renderWorkspaceSkeleton() {
       </div>
     </div>
 
+    <!-- Generic App Modal (Start Call / Create Group / Broadcast Status / Edit Profile / Log Out) -->
+    <div id="appModal" class="nc-modal-backdrop" style="display:none;">
+      <div id="appModalContent" class="nc-modal"></div>
+    </div>
+
     <!-- Image Lightbox -->
     <div id="webImageModal" class="nc-modal-backdrop" style="display:none;">
       <div style="position:relative; max-width:92vw; max-height:90vh;">
-        <button type="button" id="closeImgModalBtn" class="nc-icon-btn" style="position:absolute; top:-42px; right:0; background:rgba(255,255,255,0.14); color:#fff;">✕</button>
+        <button type="button" id="closeImgModalBtn" class="nc-icon-btn" style="position:absolute; top:-42px; right:0; background:rgba(255,255,255,0.88);">✕</button>
         <img id="webImagePreview" src="" alt="Preview" style="max-width:90vw; max-height:86vh; border-radius:16px; display:block;">
       </div>
     </div>
@@ -470,7 +445,7 @@ function renderWorkspaceSkeleton() {
       </div>
     </div>
 
-    <!-- Active Call Overlay (CallScreen.kt Pastel Glass UI) -->
+    <!-- Active Call Overlay (CallScreen.kt) -->
     <div id="activeCallOverlay" class="nc-call-overlay" style="display:none;">
       <div class="nc-call-top-pill">
         <h2 id="activeCallPeerName">Contact</h2>
@@ -512,36 +487,717 @@ function renderWorkspaceSkeleton() {
   `;
 
   bindWorkspaceEvents();
+  renderActiveTabPane();
 }
 
-function bindWorkspaceEvents() {
-  document.getElementById('sidebarInstallBtn')?.addEventListener('click', triggerPwaInstall);
-  document.getElementById('logoutBtn')?.addEventListener('click', async () => {
-    await signOutUser();
-  });
+/* ================= TAB PANE ROUTER (EXACT ANDROID SCREENS) ================= */
+function switchTab(tabName) {
+  appState.activeTab = tabName;
+  renderRailNavState();
+  renderActiveTabPane();
+}
+
+function renderActiveTabPane() {
+  const host = document.getElementById('tabPaneHost');
+  if (!host) return;
+  if (appState.activeTab === 'chats') {
+    renderChatsTabScreen(host);
+  } else if (appState.activeTab === 'calls') {
+    renderCallsTabScreen(host);
+  } else if (appState.activeTab === 'nearby') {
+    renderNearbyTabScreen(host);
+  } else if (appState.activeTab === 'groups') {
+    renderGroupsTabScreen(host);
+  } else if (appState.activeTab === 'outbox') {
+    renderOutboxTabScreen(host);
+  } else if (appState.activeTab === 'profile') {
+    renderProfileTabScreen(host);
+  }
+}
+
+/* ---- Tab 1: ChatsScreen.kt ---- */
+function renderChatsTabScreen(host) {
+  const unreadCount = appState.conversations.filter((c) => c.unreadCount > 0).length;
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-search-row">
+        <div class="nc-search-wrap">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" id="chatSearchInput" class="nc-search-input" value="${escapeHtml(appState.searchQuery)}" placeholder="Search chats, messages, people...">
+        </div>
+        <button type="button" id="chatsTuneBtn" class="nc-tune-btn" title="Start New Chat">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+            <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+            <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nc-filter-tabs">
+        <button type="button" class="nc-tab-pill ${appState.filter === 'all' ? 'active' : ''}" data-chat-filter="all">All</button>
+        <button type="button" class="nc-tab-pill ${appState.filter === 'unread' ? 'active' : ''}" data-chat-filter="unread">
+          Unread ${unreadCount > 0 ? `<span class="nc-chip-badge">${unreadCount}</span>` : ''}
+        </button>
+        <button type="button" class="nc-tab-pill ${appState.filter === 'groups' ? 'active' : ''}" data-chat-filter="groups">Groups</button>
+        <button type="button" class="nc-tab-pill ${appState.filter === 'favorites' ? 'active' : ''}" data-chat-filter="favorites">Favorites</button>
+      </div>
+
+      <div id="chatListEl" class="nc-chat-list"></div>
+
+      <button type="button" id="chatsFabBtn" class="nc-screen-fab" title="New Chat">
+        <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
+        </svg>
+      </button>
+    </div>
+  `;
 
   document.getElementById('chatSearchInput')?.addEventListener('input', (e) => {
     appState.searchQuery = e.target.value || '';
     renderChatList();
   });
-
-  document.querySelectorAll('.nc-tab-pill').forEach((btn) => {
+  document.getElementById('chatsTuneBtn')?.addEventListener('click', openNewChatModal);
+  document.getElementById('chatsFabBtn')?.addEventListener('click', openNewChatModal);
+  host.querySelectorAll('[data-chat-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.nc-tab-pill').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      appState.filter = btn.dataset.filter || 'all';
-      renderChatList();
+      appState.filter = btn.dataset.chatFilter || 'all';
+      renderChatsTabScreen(host);
     });
   });
 
-  const openNewChat = () => {
-    const modal = document.getElementById('newChatModal');
-    if (modal) modal.style.display = 'flex';
-    document.getElementById('lookupEmailInput')?.focus();
-  };
-  document.getElementById('newChatBtn')?.addEventListener('click', openNewChat);
-  document.getElementById('railNewChatBtn')?.addEventListener('click', openNewChat);
-  document.getElementById('welcomeNewChatBtn')?.addEventListener('click', openNewChat);
+  renderChatList();
+}
+
+/* ---- Tab 2: CallsScreen.kt ---- */
+function renderCallsTabScreen(host) {
+  const missedCount = appState.callLogs.filter((c) => c.isMissed).length;
+  const shownLogs = appState.callsFilter === 'missed' ? appState.callLogs.filter((c) => c.isMissed) : appState.callLogs;
+
+  const listHtml =
+    shownLogs.length === 0
+      ? `
+      <div class="nc-empty-state">
+        <div class="nc-empty-icon-circle">
+          <svg width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </div>
+        <h3>${appState.callsFilter === 'all' ? 'No Call History' : 'No Missed Calls'}</h3>
+        <p>${appState.callsFilter === 'all' ? "You haven't initiated or received any mesh voice or video connections yet." : 'You are caught up. There are no missed peer connections on this node.'}</p>
+        ${appState.callsFilter === 'all' ? '<button type="button" id="emptyStartCallBtn" class="nc-btn-primary">Start Mesh Call</button>' : ''}
+      </div>`
+      : `<div class="nc-scroll-body">${shownLogs
+          .map(
+            (call) => `
+          <div class="nc-glass-card" style="padding:12px 14px; display:flex; align-items:center; gap:12px;">
+            <div class="nc-avatar" style="width:44px; height:44px; font-size:15px; background:var(--nc-purple);">${escapeHtml((call.peerName?.[0] || 'C').toUpperCase())}</div>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:14.5px; font-weight:700; color:${call.isMissed ? 'var(--nc-error)' : 'var(--nc-text)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(call.peerName)}</div>
+              <div style="font-size:12px; color:var(--nc-text-dim);">${call.isOutgoing ? 'Outgoing' : 'Incoming'} • ${call.isVideo ? 'Video' : 'Voice'} • ${formatTime(call.at)}</div>
+            </div>
+            <button type="button" class="nc-icon-btn" data-recall-uid="${escapeHtml(call.peerUid)}" data-recall-video="${call.isVideo ? '1' : '0'}" title="Call again">
+              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                ${call.isVideo ? '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>' : '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'}
+              </svg>
+            </button>
+          </div>`
+          )
+          .join('')}</div>`;
+
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-screen-header">
+        <div class="nc-screen-header-left">
+          <h2>Calls</h2>
+          ${missedCount > 0 ? `<span class="nc-header-badge-err">${missedCount} MISSED</span>` : ''}
+        </div>
+        <button type="button" id="clearCallsBtn" class="nc-header-icon-btn" title="Clear Call History">
+          <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nc-filter-tabs no-top">
+        <button type="button" class="nc-tab-pill ${appState.callsFilter === 'all' ? 'active' : ''}" data-call-filter="all">All (${appState.callLogs.length})</button>
+        <button type="button" class="nc-tab-pill ${appState.callsFilter === 'missed' ? 'active' : ''}" data-call-filter="missed">
+          Missed ${missedCount > 0 ? `<span class="nc-chip-badge">${missedCount}</span>` : ''}
+        </button>
+      </div>
+
+      ${listHtml}
+
+      <button type="button" id="callsFabBtn" class="nc-screen-fab" title="Start Mesh Call">
+        <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M20 15.5c-1.25 0-2.45-.2-3.57-.57a1.02 1.02 0 0 0-1.02.24l-2.2 2.2a15.05 15.05 0 0 1-6.59-6.59l2.2-2.2c.28-.28.36-.67.25-1.02A11.36 11.36 0 0 1 8.5 4c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1 0 9.39 7.61 17 17 17 .55 0 1-.45 1-1v-3.5c0-.55-.45-1-1-1z"/>
+        </svg>
+      </button>
+    </div>
+  `;
+
+  host.querySelectorAll('[data-call-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.callsFilter = btn.dataset.callFilter || 'all';
+      renderCallsTabScreen(host);
+    });
+  });
+  document.getElementById('clearCallsBtn')?.addEventListener('click', () => {
+    if (appState.callLogs.length === 0) return;
+    appState.callLogs = [];
+    saveUserCalls();
+    renderCallsTabScreen(host);
+    showToast('Call history cleared');
+  });
+  document.getElementById('emptyStartCallBtn')?.addEventListener('click', openStartCallModal);
+  document.getElementById('callsFabBtn')?.addEventListener('click', openStartCallModal);
+  host.querySelectorAll('[data-recall-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const conv = appState.conversations.find((c) => c.peerUid === btn.dataset.recallUid);
+      if (conv) {
+        callController?.startOutgoingCall({
+          peerUid: conv.peerUid,
+          peerName: conv.name,
+          peerEmail: conv.email,
+          isVideo: btn.dataset.recallVideo === '1',
+        });
+      }
+    });
+  });
+}
+
+/* ---- Tab 3: NearbyBridgeScreen.kt ---- */
+function renderNearbyTabScreen(host) {
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-screen-header">
+        <div class="nc-screen-header-left">
+          <button type="button" id="nearbyBackBtn" class="nc-header-icon-btn" title="Back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
+            </svg>
+          </button>
+          <h2>Nearby &amp; Internet Bridge</h2>
+        </div>
+        <button type="button" id="nearbyInfoBtn" class="nc-header-icon-btn" style="color:var(--nc-purple);" title="Bridge Specifications">
+          <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nc-scroll-body">
+        <div class="nc-glass-card" style="text-align:center; padding:20px 16px;">
+          <div class="nc-radar-wrap">
+            <div class="nc-radar-ring"></div>
+            <div class="nc-radar-core">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24">
+                <path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/>
+                <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/><path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+              </svg>
+            </div>
+          </div>
+          <div style="font-size:15.5px; font-weight:700; color:var(--nc-text);">Scanning Mesh Neighborhood...</div>
+          <div style="font-size:12.5px; color:var(--nc-text-dim); margin-top:4px;">Wi-Fi Aware &amp; Bluetooth LE listening loops active</div>
+        </div>
+
+        <div class="nc-glass-card" style="display:flex; align-items:center; gap:12px;">
+          <div style="width:44px; height:44px; border-radius:12px; background:rgba(139,92,246,0.15); color:var(--nc-purple); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 14v-3"/><path d="M18 14v-3"/><path d="M12 14V5"/>
+            </svg>
+          </div>
+          <div style="flex:1;">
+            <div style="font-size:14px; font-weight:700; color:var(--nc-text);">Act as Internet Bridge</div>
+            <div style="font-size:12px; color:var(--nc-text-dim); line-height:1.4;">Allow nearby offline peers to route envelopes via your internet connection</div>
+          </div>
+          <button type="button" id="bridgeToggleSwitch" class="nc-switch ${appState.isBridgeActive ? 'on' : ''}" aria-pressed="${appState.isBridgeActive}"></button>
+        </div>
+
+        <div style="font-size:11px; font-weight:700; color:var(--nc-text-muted); letter-spacing:1px; padding:4px;">DISCOVERED DIRECT PEERS (0)</div>
+
+        <div class="nc-glass-card" style="font-size:13px; color:var(--nc-text-dim);">
+          No direct peers currently detected in radio proximity.
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('nearbyBackBtn')?.addEventListener('click', () => switchTab('chats'));
+  document.getElementById('nearbyInfoBtn')?.addEventListener('click', () => {
+    openAppModal(`
+      <h3>Internet Bridge Specifications</h3>
+      <p>The Internet Bridge allows an online Netchat node to relay encrypted store-and-forward envelopes for completely offline nodes. Relayed messages remain cryptographically opaque to the bridge.</p>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" id="closeAppModalBtn" class="nc-btn-primary" style="height:38px;">OK</button>
+      </div>
+    `);
+  });
+  document.getElementById('bridgeToggleSwitch')?.addEventListener('click', () => {
+    appState.isBridgeActive = !appState.isBridgeActive;
+    if (currentUser) localStorage.setItem(`nc_bridge_${currentUser.uid}`, appState.isBridgeActive ? '1' : '0');
+    renderNearbyTabScreen(host);
+    showToast(appState.isBridgeActive ? 'Internet Bridge enabled' : 'Internet Bridge disabled');
+  });
+}
+
+/* ---- Tab 4: UpdatesScreen.kt (Groups & Mesh Updates) ---- */
+function renderGroupsTabScreen(host) {
+  const q = appState.groupsSearch.trim().toLowerCase();
+  const filteredGroups = appState.groups.filter((g) => !q || g.name.toLowerCase().includes(q));
+  const isStatusTab = appState.groupsFilter === 'status_updates';
+
+  let bodyHtml = '';
+  if (isStatusTab) {
+    const statusCards =
+      appState.statusUpdates.length === 0
+        ? `
+        <div class="nc-empty-state">
+          <div class="nc-empty-icon-circle">
+            <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <h3>No Status Updates</h3>
+          <p>Recent ephemeral mesh broadcasts from peers will appear here.</p>
+          <button type="button" id="emptyBroadcastBtn" class="nc-btn-primary">Broadcast Status</button>
+        </div>`
+        : appState.statusUpdates
+            .map(
+              (s) => `
+            <div class="nc-glass-card" style="padding:12px 14px; display:flex; align-items:center; gap:12px;">
+              <div class="nc-avatar" style="width:44px; height:44px; font-size:15px; background:var(--nc-purple);">${escapeHtml((s.author?.[0] || 'U').toUpperCase())}</div>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:14px; font-weight:700; color:var(--nc-text);">${escapeHtml(s.author)}</div>
+                <div style="font-size:12.5px; color:var(--nc-text-dim);">${escapeHtml(s.text)}</div>
+                <div style="font-size:10.5px; color:var(--nc-text-muted);">${formatTime(s.at)} • Mesh Broadcast</div>
+              </div>
+            </div>`
+            )
+            .join('');
+
+    bodyHtml = `
+      <div class="nc-scroll-body">
+        <div id="broadcastCardBtn" class="nc-glass-card" style="display:flex; align-items:center; gap:12px; cursor:pointer; padding:14px;">
+          <div style="width:44px; height:44px; border-radius:50%; background:rgba(139,92,246,0.15); color:var(--nc-purple); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <div>
+            <div style="font-size:14px; font-weight:700; color:var(--nc-text);">Broadcast My Status</div>
+            <div style="font-size:12.5px; color:var(--nc-text-dim);">Tap to share with nearby mesh peers</div>
+          </div>
+        </div>
+        ${statusCards}
+      </div>
+    `;
+  } else if (filteredGroups.length === 0) {
+    bodyHtml = `
+      <div class="nc-empty-state">
+        <div class="nc-empty-icon-circle">
+          <svg width="30" height="30" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+          </svg>
+        </div>
+        <h3>${q ? 'No Matching Groups' : 'No Groups Joined'}</h3>
+        <p>${q ? `No channel matched "${escapeHtml(appState.groupsSearch)}".` : 'Create or join decentralized mesh channels to communicate in groups.'}</p>
+        <button type="button" id="emptyCreateGroupBtn" class="nc-btn-primary">Create Group</button>
+      </div>
+    `;
+  } else {
+    bodyHtml = `<div class="nc-scroll-body">${filteredGroups
+      .map(
+        (g) => `
+      <div class="nc-glass-card" style="display:flex; align-items:center; gap:12px; padding:12px 14px;">
+        <div class="nc-avatar" style="width:46px; height:46px; font-size:16px; background:var(--nc-purple);">${escapeHtml((g.name?.[0] || 'G').toUpperCase())}</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:15px; font-weight:700; color:var(--nc-text);">${escapeHtml(g.name)}</div>
+          <div style="font-size:12px; color:var(--nc-text-dim);">${escapeHtml(g.membersText || 'Encrypted mesh channel')}</div>
+        </div>
+        <span style="font-size:11px; color:var(--nc-text-muted);">${formatTime(g.at)}</span>
+      </div>`
+      )
+      .join('')}</div>`;
+  }
+
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-search-row">
+        <div class="nc-search-wrap">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" id="groupSearchInput" class="nc-search-input" value="${escapeHtml(appState.groupsSearch)}" placeholder="Search groups, people...">
+        </div>
+        <button type="button" id="groupsTuneBtn" class="nc-tune-btn" title="Broadcast Status">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+            <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+            <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nc-filter-tabs">
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'all' ? 'active' : ''}" data-grp-filter="all">All</button>
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'my_groups' ? 'active' : ''}" data-grp-filter="my_groups">My Groups</button>
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'join_requests' ? 'active' : ''}" data-grp-filter="join_requests">Join Requests</button>
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'status_updates' ? 'active' : ''}" data-grp-filter="status_updates">
+          Mesh Updates ${appState.statusUpdates.length > 0 ? `<span class="nc-chip-badge">${appState.statusUpdates.length}</span>` : ''}
+        </button>
+      </div>
+
+      ${bodyHtml}
+
+      <button type="button" id="groupsFabBtn" class="nc-screen-fab" title="${isStatusTab ? 'Broadcast Status' : 'Create Group'}">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+    </div>
+  `;
+
+  document.getElementById('groupSearchInput')?.addEventListener('input', (e) => {
+    appState.groupsSearch = e.target.value || '';
+    renderGroupsTabScreen(host);
+  });
+  host.querySelectorAll('[data-grp-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.groupsFilter = btn.dataset.grpFilter || 'all';
+      renderGroupsTabScreen(host);
+    });
+  });
+  document.getElementById('groupsTuneBtn')?.addEventListener('click', openBroadcastStatusModal);
+  document.getElementById('broadcastCardBtn')?.addEventListener('click', openBroadcastStatusModal);
+  document.getElementById('emptyBroadcastBtn')?.addEventListener('click', openBroadcastStatusModal);
+  document.getElementById('emptyCreateGroupBtn')?.addEventListener('click', openCreateGroupModal);
+  document.getElementById('groupsFabBtn')?.addEventListener('click', () => {
+    if (isStatusTab) openBroadcastStatusModal();
+    else openCreateGroupModal();
+  });
+}
+
+/* ---- Tab 5: OfflineOutboxScreen.kt ---- */
+function renderOutboxTabScreen(host) {
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-screen-header">
+        <div class="nc-screen-header-left">
+          <button type="button" id="outboxBackBtn" class="nc-header-icon-btn" title="Back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
+            </svg>
+          </button>
+          <h2>Offline Outbox</h2>
+        </div>
+      </div>
+
+      <div class="nc-glass-card" style="display:flex; align-items:center; gap:12px; border-radius:18px;">
+        <div style="width:36px; height:36px; border-radius:10px; background:rgba(139,92,246,0.15); color:var(--nc-purple); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
+            <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+          </svg>
+        </div>
+        <div>
+          <div style="font-size:13.5px; font-weight:700; color:var(--nc-text);">Store-and-Forward Envelope Queue</div>
+          <div style="font-size:12px; color:var(--nc-text-dim); line-height:1.4;">Outbox envelopes persist in SQLite and automatically relay when a peer or bridge is encountered.</div>
+        </div>
+      </div>
+
+      <div class="nc-empty-state">
+        <div class="nc-empty-icon-circle" style="background:rgba(16,185,129,0.14); color:var(--nc-green);">
+          <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        </div>
+        <h3>Outbox is Clean</h3>
+        <p>All cryptographic envelopes have been relayed and confirmed delivered across the mesh.</p>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('outboxBackBtn')?.addEventListener('click', () => switchTab('chats'));
+}
+
+/* ---- Tab 6: ProfileScreen.kt ---- */
+function renderProfileTabScreen(host) {
+  const email = currentUser?.email || '';
+  const fallbackName = email ? email.split('@')[0].replace(/^\w/, (c) => c.toUpperCase()) : 'Netchat Node';
+  const displayName = userDocProfile?.displayName || currentUser?.displayName || fallbackName;
+  const handle = userDocProfile?.handle || (email ? `@${email.split('@')[0]}` : '@node');
+  const statusMsg = userDocProfile?.statusMessage || 'Offline mesh ready';
+  const fingerprint = userDocProfile?.identityFingerprint || `fp_${currentUser?.uid?.slice(0, 16) || 'node'}`;
+  const avatarContent = currentUser?.photoURL
+    ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="${escapeHtml(displayName)}">`
+    : escapeHtml((displayName[0] || 'N').toUpperCase());
+
+  host.innerHTML = `
+    <div class="nc-screen-stack">
+      <div class="nc-screen-header">
+        <div class="nc-screen-header-left">
+          <button type="button" id="profileBackBtn" class="nc-header-icon-btn" title="Back">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
+            </svg>
+          </button>
+          <h2>Profile &amp; Node Info</h2>
+        </div>
+        <button type="button" id="profileHeaderEditBtn" class="nc-header-icon-btn" style="color:var(--nc-purple);" title="Edit Profile">
+          <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="nc-scroll-body" style="padding-bottom:24px;">
+        <div style="text-align:center;">
+          <div class="nc-profile-avatar-wrap">
+            <div class="nc-profile-avatar">${avatarContent}</div>
+            <div class="nc-profile-cam-badge">
+              <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
+              </svg>
+            </div>
+          </div>
+          <div style="font-size:21px; font-weight:700; color:var(--nc-text);">${escapeHtml(displayName)}</div>
+          <div style="font-size:13.5px; color:var(--nc-purple); font-weight:500;">${escapeHtml(handle)}</div>
+        </div>
+
+        <div class="nc-glass-card">
+          <div class="nc-telemetry-grid">
+            <div>
+              <div class="nc-telemetry-val">0</div>
+              <div class="nc-telemetry-lbl">Packets Relayed</div>
+              <div class="nc-telemetry-unit">envelopes</div>
+            </div>
+            <div>
+              <div class="nc-telemetry-val">0 KB</div>
+              <div class="nc-telemetry-lbl">Mesh Bandwidth</div>
+              <div class="nc-telemetry-unit">contributed</div>
+            </div>
+            <div>
+              <div class="nc-telemetry-val" style="color:${appState.isBridgeActive ? 'var(--nc-green)' : 'var(--nc-text-dim)'};">${appState.isBridgeActive ? 'ACTIVE' : 'OFF'}</div>
+              <div class="nc-telemetry-lbl">Bridge Mode</div>
+              <div class="nc-telemetry-unit">gateway</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="nc-glass-card">
+          <div class="nc-field-label">STATUS MESSAGE</div>
+          <div style="font-size:13.5px; color:var(--nc-text);">${escapeHtml(statusMsg)}</div>
+
+          <div class="nc-field-divider"></div>
+
+          <div class="nc-field-label">NODE IDENTITY FINGERPRINT</div>
+          <div style="font-family:var(--nc-mono); font-size:12px; color:var(--nc-purple); word-break:break-all;">${escapeHtml(fingerprint)}</div>
+
+          <div class="nc-field-divider"></div>
+
+          <div class="nc-field-label">ENCRYPTION SUITE</div>
+          <div style="font-size:12.5px; color:var(--nc-text-dim);">X25519 + AES-256-GCM</div>
+
+          ${
+            email
+              ? `
+          <div class="nc-field-divider"></div>
+          <div class="nc-field-label">VERIFIED GMAIL IDENTITY</div>
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:2px;">
+            <span style="font-size:13.5px; font-weight:600; color:var(--nc-text);">${escapeHtml(email)}</span>
+            ${currentUser.emailVerified ? '<span class="nc-verified-pill">✓ Verified</span>' : ''}
+          </div>
+          <div class="nc-field-label" style="margin-top:10px;">ACCOUNT UID</div>
+          <div style="font-family:var(--nc-mono); font-size:11px; color:var(--nc-text-dim); word-break:break-all;">${escapeHtml(currentUser.uid)}</div>
+          `
+              : ''
+          }
+        </div>
+
+        <button type="button" id="profileEditBtn" class="nc-btn-primary" style="width:100%;">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+          <span>Edit Display Name &amp; Status</span>
+        </button>
+
+        <button type="button" id="profileLogoutBtn" class="nc-btn-logout">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Log Out</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('profileBackBtn')?.addEventListener('click', () => switchTab('chats'));
+  document.getElementById('profileHeaderEditBtn')?.addEventListener('click', () => openEditProfileModal(displayName, statusMsg));
+  document.getElementById('profileEditBtn')?.addEventListener('click', () => openEditProfileModal(displayName, statusMsg));
+  document.getElementById('profileLogoutBtn')?.addEventListener('click', () => {
+    openAppModal(`
+      <h3>Log Out of Netchat?</h3>
+      <p>Are you sure you want to log out? You will need to sign in with your Google account again.</p>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+        <button type="button" id="confirmLogoutBtn" class="nc-btn-primary" style="height:38px; background:#EF4444; box-shadow:none;">Log Out</button>
+      </div>
+    `);
+    document.getElementById('confirmLogoutBtn')?.addEventListener('click', async () => {
+      closeAppModal();
+      await signOutUser();
+    });
+  });
+}
+
+/* ================= MODALS ================= */
+function openNewChatModal() {
+  const modal = document.getElementById('newChatModal');
+  if (modal) modal.style.display = 'flex';
+  document.getElementById('lookupEmailInput')?.focus();
+}
+
+function openAppModal(html) {
+  const modal = document.getElementById('appModal');
+  const body = document.getElementById('appModalContent');
+  if (!modal || !body) return;
+  body.innerHTML = html;
+  modal.style.display = 'flex';
+  document.getElementById('closeAppModalBtn')?.addEventListener('click', closeAppModal);
+}
+
+function closeAppModal() {
+  const modal = document.getElementById('appModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function openStartCallModal() {
+  const rows =
+    appState.conversations.length === 0
+      ? '<p style="font-size:13px; color:var(--nc-text-dim);">No contacts available yet. Start a chat by Gmail first.</p>'
+      : `<div style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto; margin-bottom:14px;">
+          ${appState.conversations
+            .map(
+              (c) => `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:16px; background:var(--nc-glass-white); border:1px solid var(--nc-glass-border);">
+              <div style="min-width:0;">
+                <div style="font-weight:700; font-size:14px; color:var(--nc-text);">${escapeHtml(c.name)}</div>
+                <div style="font-size:11.5px; color:var(--nc-text-dim);">${escapeHtml(c.email || '')}</div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="nc-icon-btn" data-modal-call="${escapeHtml(c.peerUid)}" data-modal-vid="0" title="Voice Call">📞</button>
+                <button type="button" class="nc-icon-btn" data-modal-call="${escapeHtml(c.peerUid)}" data-modal-vid="1" title="Video Call">📹</button>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>`;
+
+  openAppModal(`
+    <h3>Start Mesh Call</h3>
+    <p>Choose a verified contact to place an encrypted WebRTC voice or video call.</p>
+    ${rows}
+    <div style="display:flex; justify-content:flex-end;">
+      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Close</button>
+    </div>
+  `);
+
+  document.querySelectorAll('[data-modal-call]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const conv = appState.conversations.find((c) => c.peerUid === btn.dataset.modalCall);
+      closeAppModal();
+      if (conv) {
+        callController?.startOutgoingCall({
+          peerUid: conv.peerUid,
+          peerName: conv.name,
+          peerEmail: conv.email,
+          isVideo: btn.dataset.modalVid === '1',
+        });
+      }
+    });
+  });
+}
+
+function openCreateGroupModal() {
+  openAppModal(`
+    <h3>Create Encrypted Group</h3>
+    <p>Create a decentralized mesh channel.</p>
+    <input type="text" id="newGroupNameInput" class="nc-input" placeholder="Group channel name" style="margin-bottom:14px;">
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+      <button type="button" id="confirmCreateGroupBtn" class="nc-btn-primary" style="height:40px;">Create</button>
+    </div>
+  `);
+  document.getElementById('confirmCreateGroupBtn')?.addEventListener('click', () => {
+    const name = document.getElementById('newGroupNameInput')?.value?.trim();
+    if (!name) return;
+    appState.groups.unshift({ id: `grp_${Date.now()}`, name, membersText: '1 member', at: Date.now() });
+    saveUserGroupsAndStatuses();
+    closeAppModal();
+    renderActiveTabPane();
+  });
+}
+
+function openBroadcastStatusModal() {
+  openAppModal(`
+    <h3>Broadcast My Status</h3>
+    <p>Share an ephemeral mesh status update.</p>
+    <input type="text" id="newStatusInput" class="nc-input" placeholder="Status update..." style="margin-bottom:14px;">
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+      <button type="button" id="confirmBroadcastBtn" class="nc-btn-primary" style="height:40px;">Broadcast</button>
+    </div>
+  `);
+  document.getElementById('confirmBroadcastBtn')?.addEventListener('click', () => {
+    const text = document.getElementById('newStatusInput')?.value?.trim();
+    if (!text) return;
+    const author = userDocProfile?.displayName || currentUser?.displayName || 'You';
+    appState.statusUpdates.unshift({ id: `st_${Date.now()}`, author, text, at: Date.now() });
+    saveUserGroupsAndStatuses();
+    closeAppModal();
+    appState.groupsFilter = 'status_updates';
+    renderActiveTabPane();
+  });
+}
+
+function openEditProfileModal(currentName, currentStatus) {
+  openAppModal(`
+    <h3>Edit Profile &amp; Node</h3>
+    <p>Update your display name and node status synced across your Netchat devices.</p>
+    <input type="text" id="editNameInput" class="nc-input" value="${escapeHtml(currentName)}" placeholder="Display Name" style="margin-bottom:10px;">
+    <input type="text" id="editStatusInput" class="nc-input" value="${escapeHtml(currentStatus)}" placeholder="Status Message" style="margin-bottom:16px;">
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+      <button type="button" id="confirmEditProfileBtn" class="nc-btn-primary" style="height:40px;">Save</button>
+    </div>
+  `);
+  document.getElementById('confirmEditProfileBtn')?.addEventListener('click', async () => {
+    const name = document.getElementById('editNameInput')?.value;
+    const status = document.getElementById('editStatusInput')?.value;
+    try {
+      const updated = await updateCurrentUserProfile(name, status);
+      userDocProfile = { ...(userDocProfile || {}), ...updated };
+      closeAppModal();
+      renderActiveTabPane();
+      showToast('Profile updated');
+    } catch (err) {
+      showToast(err?.message || 'Failed updating profile');
+    }
+  });
+}
+
+/* ================= EVENT BINDINGS ================= */
+function bindWorkspaceEvents() {
+  document.getElementById('railLogoBtn')?.addEventListener('click', () => switchTab('chats'));
+  document.querySelectorAll('[data-rail-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.railTab || 'chats'));
+  });
+
+  document.getElementById('welcomeNewChatBtn')?.addEventListener('click', openNewChatModal);
   document.getElementById('closeNewChatModalBtn')?.addEventListener('click', () => {
     const modal = document.getElementById('newChatModal');
     if (modal) modal.style.display = 'none';
@@ -555,7 +1211,7 @@ function bindWorkspaceEvents() {
     try {
       const peer = await lookupUserByEmail(email);
       if (!peer) {
-        box.innerHTML = '<div class="nc-auth-error">No registered Netchat account found for this Gmail address.</div>';
+        box.innerHTML = '<div class="nc-auth-error" style="margin-top:0;">No registered Netchat account found for this Gmail address.</div>';
         return;
       }
       box.innerHTML = `
@@ -564,15 +1220,16 @@ function bindWorkspaceEvents() {
             <div style="font-weight:700; font-size:14.5px;">${escapeHtml(peer.displayName)}</div>
             <div style="font-size:12px; color:var(--nc-text-dim);">${escapeHtml(peer.email)}</div>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button type="button" id="startDirectChatBtn" class="nc-btn-secondary">Message</button>
-            <button type="button" id="saveAndChatBtn" class="nc-btn-primary" style="padding:8px 12px; font-size:12.5px;">Save &amp; Chat</button>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button type="button" id="startDirectChatBtn" class="nc-btn-secondary" style="padding:7px 12px; font-size:12px;">Chat</button>
+            <button type="button" id="saveAndChatBtn" class="nc-btn-primary" style="height:34px; padding:0 12px; font-size:12px;">Save &amp; Chat</button>
           </div>
         </div>
       `;
       document.getElementById('startDirectChatBtn')?.addEventListener('click', () => {
         store?.openPeerChat(peer);
         document.getElementById('newChatModal').style.display = 'none';
+        switchTab('chats');
         openChatInUi(store.activeChatId);
       });
       document.getElementById('saveAndChatBtn')?.addEventListener('click', async () => {
@@ -580,6 +1237,7 @@ function bindWorkspaceEvents() {
           await saveContact(peer.uid, peer.email, peer.displayName);
           store?.openPeerChat(peer);
           document.getElementById('newChatModal').style.display = 'none';
+          switchTab('chats');
           openChatInUi(store.activeChatId);
           showToast('Contact saved & synced');
         } catch (err) {
@@ -587,7 +1245,7 @@ function bindWorkspaceEvents() {
         }
       });
     } catch (err) {
-      box.innerHTML = `<div class="nc-auth-error">${escapeHtml(err?.message || 'Lookup failed')}</div>`;
+      box.innerHTML = `<div class="nc-auth-error" style="margin-top:0;">${escapeHtml(err?.message || 'Lookup failed')}</div>`;
     }
   };
   document.getElementById('lookupEmailBtn')?.addEventListener('click', runLookup);
@@ -607,7 +1265,6 @@ function bindWorkspaceEvents() {
     if (e.target.id === 'webImageModal') e.target.style.display = 'none';
   });
 
-  // Composer Send & Typing
   const inputEl = document.getElementById('composerInput');
   const sendText = async () => {
     const activeConv = getActiveConversation();
@@ -645,7 +1302,7 @@ function bindWorkspaceEvents() {
   });
   inputEl?.addEventListener('input', () => {
     inputEl.style.height = 'auto';
-    inputEl.style.height = `${Math.min(120, inputEl.scrollHeight)}px`;
+    inputEl.style.height = `${Math.min(112, inputEl.scrollHeight)}px`;
     const activeConv = getActiveConversation();
     if (activeConv) {
       setTypingStatus(activeConv.chatId, inputEl.value.trim().length > 0);
@@ -659,7 +1316,6 @@ function bindWorkspaceEvents() {
     renderReplyBanner();
   });
 
-  // Media & Document Attachments
   document.getElementById('attachMediaBtn')?.addEventListener('click', () => mediaPickerInput?.click());
   document.getElementById('attachDocBtn')?.addEventListener('click', () => docPickerInput?.click());
 
@@ -674,7 +1330,6 @@ function bindWorkspaceEvents() {
     if (file) await handleFileUpload(file, 'DOCUMENT');
   });
 
-  // Drag & Drop media onto active chat
   const mainPane = document.getElementById('mainPaneEl');
   mainPane?.addEventListener('dragover', (e) => e.preventDefault());
   mainPane?.addEventListener('drop', async (e) => {
@@ -685,12 +1340,10 @@ function bindWorkspaceEvents() {
     }
   });
 
-  // Voice Note Recording
   document.getElementById('micBtn')?.addEventListener('click', startVoiceRecording);
   document.getElementById('cancelVoiceBtn')?.addEventListener('click', () => stopVoiceRecording(false));
   document.getElementById('sendVoiceBtn')?.addEventListener('click', () => stopVoiceRecording(true));
 
-  // Save unsaved peer
   document.getElementById('savePeerBtn')?.addEventListener('click', async () => {
     const conv = getActiveConversation();
     if (!conv) return;
@@ -704,7 +1357,6 @@ function bindWorkspaceEvents() {
     }
   });
 
-  // WebRTC Calling Buttons
   document.getElementById('voiceCallBtn')?.addEventListener('click', () => initiateWebRtcCall(false));
   document.getElementById('videoCallBtn')?.addEventListener('click', () => initiateWebRtcCall(true));
   document.getElementById('acceptCallBtn')?.addEventListener('click', async () => {
@@ -719,7 +1371,6 @@ function bindWorkspaceEvents() {
   document.getElementById('callMuteBtn')?.addEventListener('click', () => callController?.toggleMute());
   document.getElementById('callVideoBtn')?.addEventListener('click', () => callController?.toggleVideo());
 
-  // Attach call media elements
   callController?.attachMediaElements({
     localVideoEl: document.getElementById('callLocalVideo'),
     remoteVideoEl: document.getElementById('callRemoteVideo'),
@@ -727,6 +1378,7 @@ function bindWorkspaceEvents() {
   });
 }
 
+/* ================= MEDIA, VOICE NOTES & WEBRTC CALLING ================= */
 async function handleFileUpload(rawFile, forcedType = null) {
   const conv = getActiveConversation();
   if (!conv) return;
@@ -867,6 +1519,7 @@ async function initiateWebRtcCall(isVideo) {
   }
 }
 
+/* ================= CHAT LIST & CHAT DETAIL RENDERING ================= */
 function getActiveConversation() {
   if (!appState.activeChatId) return null;
   return appState.conversations.find((c) => c.chatId === appState.activeChatId) || null;
@@ -896,8 +1549,9 @@ function renderChatList() {
   if (!listEl) return;
 
   const q = appState.searchQuery.trim().toLowerCase();
-  const filtered = appState.conversations.filter((c) => {
+  let filtered = appState.conversations.filter((c) => {
     if (appState.filter === 'unread' && c.unreadCount <= 0) return false;
+    if (appState.filter === 'groups') return false;
     if (!q) return true;
     return (
       (c.name || '').toLowerCase().includes(q) ||
@@ -905,13 +1559,22 @@ function renderChatList() {
       (c.lastMessageText || '').toLowerCase().includes(q)
     );
   });
+  if (appState.filter === 'favorites') filtered = filtered.slice(0, 3);
 
   if (filtered.length === 0) {
     listEl.innerHTML = `
-      <div style="padding:36px 20px; text-align:center; color:var(--nc-text-muted); font-size:13px;">
-        ${appState.conversations.length === 0 ? 'No conversations yet. Click + above to search a contact by Gmail.' : 'No matching conversations.'}
+      <div class="nc-empty-state">
+        <div class="nc-empty-icon-circle">
+          <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <h3>${q ? 'No Matching Chats' : 'No Conversations Yet'}</h3>
+        <p>${q ? `No conversation matches "${escapeHtml(appState.searchQuery)}".` : 'Start your first decentralized encrypted conversation with a contact.'}</p>
+        <button type="button" id="emptyNewChatBtn" class="nc-btn-primary">Start New Chat</button>
       </div>
     `;
+    document.getElementById('emptyNewChatBtn')?.addEventListener('click', openNewChatModal);
     return;
   }
 
@@ -950,9 +1613,7 @@ function renderChatList() {
     .join('');
 
   listEl.querySelectorAll('.nc-chat-item').forEach((item) => {
-    item.addEventListener('click', () => {
-      openChatInUi(item.dataset.chatId);
-    });
+    item.addEventListener('click', () => openChatInUi(item.dataset.chatId));
   });
 }
 
@@ -1044,11 +1705,7 @@ function hydrateMediaNode(container, msg) {
     } else if (msg.type === 'VIDEO') {
       container.innerHTML = `<video src="${escapeHtml(url)}" class="nc-media-video" controls playsinline preload="metadata"></video>`;
     } else if (msg.type === 'VOICE') {
-      container.innerHTML = `
-        <div class="nc-voice-box">
-          <audio src="${escapeHtml(url)}" controls preload="metadata"></audio>
-        </div>
-      `;
+      container.innerHTML = `<div class="nc-voice-box"><audio src="${escapeHtml(url)}" controls preload="metadata"></audio></div>`;
     } else if (msg.type === 'DOCUMENT') {
       const fname = msg.fileName || 'Document';
       const fsize = formatFileSize(msg.fileSizeBytes);
@@ -1093,7 +1750,6 @@ function renderMessages() {
   const msgs = appState.messages;
   const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 140;
 
-  // Build lightweight fingerprint to avoid destroying playing <video>/<audio> unnecessarily
   const fingerprint = msgs
     .map((m) => `${m.id}:${m.text}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid)}`)
     .join('|');
@@ -1145,13 +1801,13 @@ function renderMessages() {
     row.dataset.msgId = msg.id;
     row.dataset.sig = sig;
 
-    const replyHtml = msg.replyTo && !msg.deletedForEveryone
-      ? `<div class="nc-reply-quote"><strong>${escapeHtml(msg.replyTo.sender || 'Reply')}</strong><span>${escapeHtml(msg.replyTo.text || '')}</span></div>`
-      : '';
+    const replyHtml =
+      msg.replyTo && !msg.deletedForEveryone
+        ? `<div class="nc-reply-quote"><strong>${escapeHtml(msg.replyTo.sender || 'Reply')}</strong><span>${escapeHtml(msg.replyTo.text || '')}</span></div>`
+        : '';
 
-    const tickHtml = isOut && status
-      ? `<span class="${status === 'READ' ? 'nc-tick-read' : ''}">${status === 'SENT' ? '✓' : '✓✓'}</span>`
-      : '';
+    const tickHtml =
+      isOut && status ? `<span class="${status === 'READ' ? 'nc-tick-read' : ''}">${status === 'SENT' ? '✓' : '✓✓'}</span>` : '';
 
     const incomingAvatarHtml = !isOut
       ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.color || 'var(--nc-purple)')};">${
@@ -1236,11 +1892,27 @@ function renderCallOverlay(callState) {
   appState.call = callState;
   if (callState.notice) showToast(callState.notice);
 
+  const s = callState.session;
+  if (s && s.callId && s.callId !== lastLoggedCallId && (callState.state === 'OUTGOING_RINGING' || callState.state === 'INCOMING_RINGING')) {
+    lastLoggedCallId = s.callId;
+    const isOutgoing = s.callerUid === currentUser?.uid;
+    appState.callLogs.unshift({
+      id: s.callId,
+      peerUid: isOutgoing ? s.receiverUid : s.callerUid,
+      peerName: isOutgoing ? (s.receiverName || s.receiverEmail || 'Contact') : (s.callerName || s.callerEmail || 'Contact'),
+      isVideo: Boolean(s.isVideo),
+      isOutgoing,
+      isMissed: false,
+      at: Date.now(),
+    });
+    saveUserCalls();
+    if (appState.activeTab === 'calls') renderActiveTabPane();
+  }
+
   const incomingModal = document.getElementById('incomingCallModal');
   const activeOverlay = document.getElementById('activeCallOverlay');
   if (!incomingModal || !activeOverlay) return;
 
-  const s = callState.session;
   if (callState.state === 'INCOMING_RINGING' && s) {
     incomingModal.style.display = 'flex';
     activeOverlay.style.display = 'none';
@@ -1312,12 +1984,21 @@ window.addEventListener('beforeunload', () => {
 
     currentUser = user;
     if (!user) {
+      userDocProfile = null;
       appState = {
+        activeTab: 'chats',
         conversations: [],
         activeChatId: null,
         messages: [],
         filter: 'all',
         searchQuery: '',
+        callsFilter: 'all',
+        callLogs: [],
+        groupsFilter: 'all',
+        groupsSearch: '',
+        groups: [],
+        statusUpdates: [],
+        isBridgeActive: false,
         isPeerTyping: false,
         replyTo: null,
         uploadProgress: null,
@@ -1328,6 +2009,8 @@ window.addEventListener('beforeunload', () => {
     }
 
     await syncCurrentUserRegistration(user);
+    userDocProfile = await getCurrentUserProfile();
+    loadUserLocalState(user.uid);
 
     callController = new WebRtcCallController(user.uid, renderCallOverlay);
     callController.startListeningForIncomingCalls();
@@ -1338,7 +2021,9 @@ window.addEventListener('beforeunload', () => {
       appState.conversations = next.conversations;
       appState.activeChatId = next.activeChatId;
       appState.messages = next.messages;
-      renderChatList();
+      if (appState.activeTab === 'chats') {
+        renderChatList();
+      }
       renderActiveChatShell();
     });
     store.start();
