@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Netchat Web — Desktop &amp; Browser Messenger</title>
+  <meta name="description" content="Chat and place WebRTC voice & video calls directly from your laptop or desktop browser synced with your Netchat Android account.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#090D16">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/web/webApp.css">
+</head>
+<body class="nc-dark-body">
+  <div id="netchatWebRoot" class="nc-root">
+    <div class="nc-boot-loader">
+      <div class="nc-spinner"></div>
+      <p>Connecting to Netchat...</p>
+    </div>
+  </div>
+
+  <!-- Hidden reCAPTCHA container for optional Phone OTP auth -->
+  <div id="recaptcha-container"></div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="mediaPickerInput" accept="image/*,video/*" hidden>
+  <input type="file" id="docPickerInput" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,application/pdf" hidden>
+
+  <!-- Toast -->
+  <div id="webToast" class="nc-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/src/web/app.js"></script>
+</body>
+</html>

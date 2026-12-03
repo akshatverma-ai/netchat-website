@@ -1,0 +1,602 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  onSnapshot,
+  arrayUnion,
+  Timestamp,
+} from 'firebase/firestore';
+import { auth, db } from './firebaseClient.js';
+import { uploadMediaFile } from './mediaService.js';
+
+export function getCanonicalParticipants(uidA, uidB) {
+  return uidA < uidB ? [uidA, uidB] : [uidB, uidA];
+}
+
+export function getDeterministicChatId(uidA, uidB) {
+  const [a, b] = getCanonicalParticipants(uidA, uidB);
+  return `${a}_${b}`;
+}
+
+function tsToMillis(val) {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  return 0;
+}
+
+export function getContactColor(seed = '') {
+  const palette = ['#8B5CF6', '#EC4899', '#06B6D4', '#10B981', '#F59E0B', '#3B82F6'];
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return palette[Math.abs(hash) % palette.length];
+}
+
+export async function lookupUserByEmail(email) {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean || !clean.includes('@')) {
+    throw new Error('Please enter a valid Gmail address.');
+  }
+  const currentEmail = (auth.currentUser?.email || '').trim().toLowerCase();
+  if (currentEmail && clean === currentEmail) {
+    throw new Error('You cannot start a chat with your own account.');
+  }
+
+  const snap = await getDoc(doc(db, 'email_lookup', clean));
+  if (!snap.exists()) return null;
+  const data = snap.data() || {};
+  return {
+    uid: data.uid,
+    email: data.email || clean,
+    displayName: data.displayName || clean.split('@')[0],
+    photoURL: data.photoURL || '',
+    isEmailVerified: Boolean(data.isEmailVerified),
+  };
+}
+
+export async function saveContact(peerUid, peerEmail, peerName) {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error('Not signed in.');
+  if (!peerUid || peerUid === currentUser.uid) throw new Error('Invalid contact UID.');
+
+  const cleanEmail = (peerEmail || '').trim().toLowerCase().slice(0, 128);
+  const cleanName = (peerName || cleanEmail.split('@')[0] || 'Netchat User').trim().slice(0, 60);
+
+  await setDoc(doc(db, 'users', currentUser.uid, 'contacts', peerUid), {
+    ownerUid: currentUser.uid,
+    contactUid: peerUid,
+    contactEmail: cleanEmail,
+    contactName: cleanName,
+    createdAt: Timestamp.now(),
+  });
+}
+
+export async function ensureFirestoreChat(senderUid, recipientUid, lastText = '') {
+  const participants = getCanonicalParticipants(senderUid, recipientUid);
+  const chatId = `${participants[0]}_${participants[1]}`;
+  const chatRef = doc(db, 'chats', chatId);
+  const now = Timestamp.now();
+  const safeText = (lastText || '').slice(0, 500);
+
+  try {
+    const existing = await getDoc(chatRef);
+    if (existing.exists()) {
+      await updateDoc(chatRef, {
+        updatedAt: now,
+        lastMessageAt: now,
+        lastMessageText: safeText,
+        lastSenderId: senderUid,
+      });
+    } else {
+      await setDoc(chatRef, {
+        id: chatId,
+        participants,
+        createdAt: now,
+        updatedAt: now,
+        lastMessageAt: now,
+        lastMessageText: safeText,
+        lastSenderId: senderUid,
+      });
+    }
+  } catch (err) {
+    // Fallback if doc already existed remotely
+    await updateDoc(chatRef, {
+      updatedAt: now,
+      lastMessageAt: now,
+      lastMessageText: safeText,
+      lastSenderId: senderUid,
+    }).catch(() => {
+      throw err;
+    });
+  }
+
+  return chatId;
+}
+
+export async function sendTextMessage({ chatId, recipientUid, text, replyTo = null }) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in first.');
+  const trimmed = (text || '').trim();
+  if (!trimmed) return null;
+
+  const msgId = `msg_${crypto.randomUUID().slice(0, 8)}`;
+  const effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, trimmed);
+  const now = Timestamp.now();
+
+  const payload = {
+    id: msgId,
+    chatId: effectiveChatId,
+    senderId: user.uid,
+    recipientId: recipientUid,
+    text: trimmed.slice(0, 5000),
+    type: 'TEXT',
+    createdAt: now,
+    updatedAt: now,
+    edited: false,
+    deletedForEveryone: false,
+    deliveredTo: [],
+    readBy: [],
+  };
+
+  if (user.email) {
+    payload.senderEmail = user.email.trim().toLowerCase();
+  }
+  if (replyTo?.id) {
+    payload.replyTo = {
+      id: String(replyTo.id),
+      text: String(replyTo.text || '').slice(0, 300),
+      sender: String(replyTo.sender || '').slice(0, 60),
+    };
+  }
+
+  await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
+  return msgId;
+}
+
+export async function sendMediaMessage({
+  recipientUid,
+  file,
+  mediaType,
+  durationSeconds = 0,
+  replyTo = null,
+  onProgress,
+}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in first.');
+
+  const msgId = mediaType === 'DOCUMENT'
+    ? `doc_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`
+    : `msg_${crypto.randomUUID().slice(0, 8)}`;
+
+  const labels = {
+    IMAGE: '📷 Photo',
+    VIDEO: '🎥 Video',
+    VOICE: `🎤 Voice message (${Math.max(0, Math.round(durationSeconds))}s)`,
+    DOCUMENT: `📄 ${file.name || 'Document'}`,
+  };
+  const previewText = (labels[mediaType] || '📎 Attachment').slice(0, 500);
+
+  // Parent chat doc MUST exist in Firestore before Supabase Edge Function checks participant authorization
+  const effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, previewText);
+
+  const uploaded = await uploadMediaFile({
+    chatId: effectiveChatId,
+    messageId: msgId,
+    mediaType,
+    file,
+    onProgress,
+  });
+
+  const now = Timestamp.now();
+  const payload = {
+    id: msgId,
+    chatId: effectiveChatId,
+    senderId: user.uid,
+    recipientId: recipientUid,
+    text: previewText.slice(0, 5000),
+    type: mediaType,
+    mediaUrl: uploaded.mediaUrl,
+    fileName: uploaded.fileName.slice(0, 256),
+    fileSizeBytes: uploaded.fileSizeBytes,
+    mimeType: uploaded.mimeType.slice(0, 128),
+    createdAt: now,
+    updatedAt: now,
+    edited: false,
+    deletedForEveryone: false,
+    deliveredTo: [],
+    readBy: [],
+  };
+
+  if (mediaType === 'VOICE') {
+    payload.audioDurationSeconds = Math.max(0, Math.min(7200, Math.round(durationSeconds)));
+  }
+  if (user.email) {
+    payload.senderEmail = user.email.trim().toLowerCase();
+  }
+  if (replyTo?.id) {
+    payload.replyTo = {
+      id: String(replyTo.id),
+      text: String(replyTo.text || '').slice(0, 300),
+      sender: String(replyTo.sender || '').slice(0, 60),
+    };
+  }
+
+  await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
+  return msgId;
+}
+
+export async function editTextMessage(chatId, msgId, newText) {
+  const clean = (newText || '').trim();
+  if (!clean) throw new Error('Message cannot be empty.');
+  const now = Timestamp.now();
+  await updateDoc(doc(db, 'chats', chatId, 'messages', msgId), {
+    text: clean.slice(0, 5000),
+    edited: true,
+    editedAt: now,
+    updatedAt: now,
+  });
+}
+
+export async function deleteMessageForEveryone(chatId, msgId) {
+  const now = Timestamp.now();
+  await updateDoc(doc(db, 'chats', chatId, 'messages', msgId), {
+    text: 'This message was deleted',
+    deletedForEveryone: true,
+    deletedAt: now,
+    updatedAt: now,
+  });
+}
+
+export async function markChatMessagesRead(chatId, messages, currentUid) {
+  if (!chatId || !currentUid || !Array.isArray(messages)) return;
+  const unread = messages.filter(
+    (m) => m.senderId !== currentUid && m.recipientId === currentUid && !(m.readBy || []).includes(currentUid)
+  );
+  for (const m of unread) {
+    try {
+      await updateDoc(doc(db, 'chats', chatId, 'messages', m.id), {
+        deliveredTo: arrayUnion(currentUid),
+        readBy: arrayUnion(currentUid),
+        updatedAt: Timestamp.now(),
+      });
+    } catch {
+      // Ignore individual ack failures
+    }
+  }
+}
+
+export async function setTypingStatus(chatId, isTyping) {
+  const user = auth.currentUser;
+  if (!user || !chatId) return;
+  try {
+    await setDoc(doc(db, 'typing', `${chatId}_${user.uid}`), {
+      isTyping: Boolean(isTyping),
+      uid: user.uid,
+      chatId,
+      updatedAt: Timestamp.now(),
+    });
+  } catch {
+    // Parent chat might not exist yet
+  }
+}
+
+export function listenPeerTyping(chatId, peerUid, callback) {
+  if (!chatId || !peerUid) {
+    callback(false);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'typing', `${chatId}_${peerUid}`),
+    (snap) => {
+      if (!snap.exists()) {
+        callback(false);
+        return;
+      }
+      const data = snap.data() || {};
+      const updated = tsToMillis(data.updatedAt);
+      const isRecent = Date.now() - updated < 6000;
+      callback(Boolean(data.isTyping) && isRecent);
+    },
+    () => callback(false)
+  );
+}
+
+/**
+ * Unified real-time chat & contact manager mirroring NetchatRepository.kt.
+ */
+export class NetchatWebStore {
+  constructor(uid, onStateChange) {
+    this.uid = uid;
+    this.onStateChange = onStateChange;
+    this.contactsMap = new Map(); // contactUid -> contact
+    this.chatsMap = new Map(); // chatId -> chat doc
+    this.messagesMap = new Map(); // chatId -> array of messages
+    this.profilesMap = new Map(); // peerUid -> public_profile
+    this.activeChatId = null;
+
+    this.unsubscribers = [];
+    this.chatMsgUnsubs = new Map();
+    this.profileUnsubs = new Map();
+  }
+
+  start() {
+    // 1. Saved contacts at /users/{uid}/contacts
+    const unsubContacts = onSnapshot(
+      collection(db, 'users', this.uid, 'contacts'),
+      (snapshot) => {
+        const next = new Map();
+        snapshot.forEach((d) => {
+          const data = d.data() || {};
+          const peerUid = (data.contactUid || d.id || '').trim();
+          if (!peerUid || peerUid === this.uid) return;
+          next.set(peerUid, {
+            contactUid: peerUid,
+            contactEmail: (data.contactEmail || '').toLowerCase(),
+            contactName: data.contactName || data.contactEmail || 'Netchat Contact',
+            isSaved: true,
+          });
+          this.ensureProfileListener(peerUid);
+        });
+        this.contactsMap = next;
+        this.emit();
+      },
+      (err) => console.warn('[NetchatWeb] Contacts listener error:', err?.message)
+    );
+    this.unsubscribers.push(unsubContacts);
+
+    // 2. Chats where user is a participant
+    const chatsQuery = query(collection(db, 'chats'), where('participants', 'array-contains', this.uid));
+    const unsubChats = onSnapshot(
+      chatsQuery,
+      (snapshot) => {
+        const nextChats = new Map();
+        snapshot.forEach((d) => {
+          const data = d.data() || {};
+          const participants = Array.isArray(data.participants) ? data.participants : [];
+          const peerUid = participants.find((p) => p !== this.uid);
+          if (!peerUid) return;
+
+          nextChats.set(d.id, {
+            id: d.id,
+            peerUid,
+            participants,
+            lastMessageText: data.lastMessageText || '',
+            lastMessageAt: tsToMillis(data.lastMessageAt || data.updatedAt || data.createdAt),
+            lastSenderId: data.lastSenderId || '',
+          });
+
+          this.ensureProfileListener(peerUid);
+          this.ensureMessagesListener(d.id);
+        });
+        this.chatsMap = nextChats;
+        this.emit();
+      },
+      (err) => console.warn('[NetchatWeb] Chats listener error:', err?.message)
+    );
+    this.unsubscribers.push(unsubChats);
+  }
+
+  ensureProfileListener(peerUid) {
+    if (!peerUid || this.profileUnsubs.has(peerUid)) return;
+    const unsub = onSnapshot(
+      doc(db, 'public_profiles', peerUid),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          this.profilesMap.set(peerUid, {
+            uid: peerUid,
+            displayName: data.displayName || '',
+            photoURL: data.photoURL || '',
+            isOnline: Boolean(data.isOnline),
+            lastSeen: tsToMillis(data.lastSeen),
+          });
+          this.emit();
+        }
+      },
+      () => {}
+    );
+    this.profileUnsubs.set(peerUid, unsub);
+  }
+
+  ensureMessagesListener(chatId) {
+    if (!chatId || this.chatMsgUnsubs.has(chatId)) return;
+    const msgQuery = query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'asc'));
+    const unsub = onSnapshot(
+      msgQuery,
+      (snapshot) => {
+        const list = [];
+        snapshot.forEach((d) => {
+          const data = d.data() || {};
+          const senderId = data.senderId || data.senderUid || '';
+          const recipientId = data.recipientId || data.recipientUid || '';
+          if (!senderId || !recipientId) return;
+
+          const createdAt = tsToMillis(data.createdAt) || Date.now();
+          const deliveredTo = Array.isArray(data.deliveredTo) ? data.deliveredTo : [];
+          const readBy = Array.isArray(data.readBy) ? data.readBy : [];
+
+          list.push({
+            id: data.id || d.id,
+            chatId,
+            senderId,
+            recipientId,
+            senderEmail: data.senderEmail || '',
+            text: data.text || '',
+            type: data.type || 'TEXT',
+            mediaUrl: data.mediaUrl || null,
+            fileName: data.fileName || null,
+            fileSizeBytes: data.fileSizeBytes || 0,
+            audioDurationSeconds: data.audioDurationSeconds || 0,
+            mimeType: data.mimeType || null,
+            replyTo: data.replyTo || null,
+            edited: Boolean(data.edited),
+            deletedForEveryone: Boolean(data.deletedForEveryone),
+            deliveredTo,
+            readBy,
+            createdAt,
+          });
+
+          // Acknowledge delivery & read receipts when appropriate
+          if (senderId !== this.uid && recipientId === this.uid) {
+            const needsDelivery = !deliveredTo.includes(this.uid);
+            const isViewing = this.activeChatId === chatId && document.visibilityState === 'visible';
+            const needsRead = isViewing && !readBy.includes(this.uid);
+            if (needsDelivery || needsRead) {
+              const ack = {
+                deliveredTo: arrayUnion(this.uid),
+                updatedAt: Timestamp.now(),
+              };
+              if (needsRead) ack.readBy = arrayUnion(this.uid);
+              updateDoc(d.ref, ack).catch(() => {});
+            }
+          }
+        });
+
+        list.sort((a, b) => a.createdAt - b.createdAt);
+        this.messagesMap.set(chatId, list);
+        this.emit();
+      },
+      (err) => console.warn(`[NetchatWeb] Messages listener error (${chatId}):`, err?.message)
+    );
+    this.chatMsgUnsubs.set(chatId, unsub);
+  }
+
+  setActiveChat(chatId) {
+    this.activeChatId = chatId;
+    if (chatId) {
+      const msgs = this.messagesMap.get(chatId) || [];
+      markChatMessagesRead(chatId, msgs, this.uid);
+    }
+    this.emit();
+  }
+
+  openPeerChat(peer) {
+    const chatId = getDeterministicChatId(this.uid, peer.uid);
+    if (!this.chatsMap.has(chatId)) {
+      this.chatsMap.set(chatId, {
+        id: chatId,
+        peerUid: peer.uid,
+        participants: getCanonicalParticipants(this.uid, peer.uid),
+        lastMessageText: '',
+        lastMessageAt: Date.now(),
+        lastSenderId: '',
+      });
+    }
+    if (!this.profilesMap.has(peer.uid)) {
+      this.profilesMap.set(peer.uid, {
+        uid: peer.uid,
+        displayName: peer.displayName || peer.email || 'Netchat Peer',
+        photoURL: peer.photoURL || '',
+        isOnline: false,
+        lastSeen: 0,
+      });
+    }
+    this.ensureProfileListener(peer.uid);
+    this.ensureMessagesListener(chatId);
+    this.setActiveChat(chatId);
+    return chatId;
+  }
+
+  getConversations() {
+    const convByChatId = new Map();
+
+    // Seed from saved contacts
+    for (const [peerUid, contact] of this.contactsMap.entries()) {
+      const chatId = getDeterministicChatId(this.uid, peerUid);
+      const profile = this.profilesMap.get(peerUid);
+      const chatMeta = this.chatsMap.get(chatId);
+      const msgs = this.messagesMap.get(chatId) || [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      const unreadCount = msgs.filter(
+        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid)
+      ).length;
+
+      convByChatId.set(chatId, {
+        chatId,
+        peerUid,
+        name: contact.contactName || profile?.displayName || contact.contactEmail || 'Netchat Contact',
+        email: contact.contactEmail || '',
+        photoURL: profile?.photoURL || '',
+        color: getContactColor(contact.contactName || peerUid),
+        isSaved: true,
+        isOnline: Boolean(profile?.isOnline),
+        lastSeen: profile?.lastSeen || 0,
+        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? 'This message was deleted' : lastMsg.text) : (chatMeta?.lastMessageText || ''),
+        lastMessageAt: lastMsg?.createdAt || chatMeta?.lastMessageAt || 0,
+        lastSenderId: lastMsg?.senderId || chatMeta?.lastSenderId || '',
+        lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,
+        unreadCount,
+      });
+    }
+
+    // Merge active cloud chats (including unsaved peers)
+    for (const [chatId, chatMeta] of this.chatsMap.entries()) {
+      if (convByChatId.has(chatId)) continue;
+      const peerUid = chatMeta.peerUid;
+      const profile = this.profilesMap.get(peerUid);
+      const msgs = this.messagesMap.get(chatId) || [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      const inferredEmail = msgs.find((m) => m.senderId === peerUid && m.senderEmail)?.senderEmail || '';
+      const unreadCount = msgs.filter(
+        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid)
+      ).length;
+
+      const displayName = profile?.displayName || inferredEmail || `Peer ${peerUid.slice(0, 6)}`;
+      convByChatId.set(chatId, {
+        chatId,
+        peerUid,
+        name: displayName,
+        email: inferredEmail,
+        photoURL: profile?.photoURL || '',
+        color: getContactColor(displayName || peerUid),
+        isSaved: false,
+        isOnline: Boolean(profile?.isOnline),
+        lastSeen: profile?.lastSeen || 0,
+        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? 'This message was deleted' : lastMsg.text) : (chatMeta.lastMessageText || ''),
+        lastMessageAt: lastMsg?.createdAt || chatMeta.lastMessageAt || 0,
+        lastSenderId: lastMsg?.senderId || chatMeta.lastSenderId || '',
+        lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,
+        unreadCount,
+      });
+    }
+
+    return Array.from(convByChatId.values()).sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0));
+  }
+
+  computeStatus(msg, peerUid) {
+    if (msg.senderId !== this.uid) return null;
+    if ((msg.readBy || []).includes(peerUid)) return 'READ';
+    if ((msg.deliveredTo || []).includes(peerUid)) return 'DELIVERED';
+    return 'SENT';
+  }
+
+  getMessages(chatId) {
+    return this.messagesMap.get(chatId) || [];
+  }
+
+  emit() {
+    this.onStateChange?.({
+      conversations: this.getConversations(),
+      activeChatId: this.activeChatId,
+      messages: this.activeChatId ? this.getMessages(this.activeChatId) : [],
+    });
+  }
+
+  stop() {
+    this.unsubscribers.forEach((u) => { try { u(); } catch {} });
+    this.unsubscribers = [];
+    this.chatMsgUnsubs.forEach((u) => { try { u(); } catch {} });
+    this.chatMsgUnsubs.clear();
+    this.profileUnsubs.forEach((u) => { try { u(); } catch {} });
+    this.profileUnsubs.clear();
+  }
+}

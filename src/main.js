@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initLightbox();
   initDownloadLogic();
   initFaqAccordion();
+  initPwaSupport();
 });
 
 // 1. Navigation & Smooth Scrolling (Desktop & Mobile)
@@ -372,4 +373,33 @@ function showToast(msg) {
   text.textContent = msg;
   toast.classList.add('active');
   setTimeout(() => toast.classList.remove('active'), 3200);
+}
+
+// 7. PWA Service Worker & Desktop Install Prompt
+function initPwaSupport() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  let deferredPrompt = null;
+  const installBtn = document.getElementById('heroInstallPwaBtn');
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (installBtn) {
+      installBtn.style.display = 'inline-flex';
+    }
+  });
+
+  installBtn?.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') {
+      showToast('Installing Netchat desktop app...');
+      installBtn.style.display = 'none';
+    }
+    deferredPrompt = null;
+  });
 }

@@ -6,6 +6,9 @@
   <title>Netchat â€” Official Android APK Download | Off-Grid Mesh Messenger</title>
   <meta name="description" content="Official APK download for Netchat â€” Decentralized Peer-to-Peer & Mesh Messenger for Android. Secure off-grid communication via BLE and Wi-Fi Aware.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#8B5CF6">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -45,15 +48,26 @@
         <a href="#faq" class="nav-link" id="navLinkFaq">FAQ</a>
       </nav>
 
-      <!-- Desktop Download Button (Arrow Icon) -->
-      <a href="/Netchat.apk" download="Netchat.apk" class="btn-download-elegant" id="headerDownloadBtn" aria-label="Download Android APK">
-        <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>Download APK</span>
-      </a>
+      <!-- Desktop Action Buttons -->
+      <div class="header-actions-group">
+        <a href="/app" class="btn-open-web-nav" id="headerOpenWebBtn" aria-label="Open Netchat Web">
+          <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span>Open Netchat Web</span>
+        </a>
+
+        <a href="/Netchat.apk" download="Netchat.apk" class="btn-download-elegant" id="headerDownloadBtn" aria-label="Download Android APK">
+          <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Download APK</span>
+        </a>
+      </div>
 
       <!-- Mobile Hamburger Button -->
       <button class="mobile-menu-toggle" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false">
@@ -96,7 +110,16 @@
         <a href="#faq" class="mobile-nav-link" id="mNavLinkFaq">FAQ</a>
       </nav>
 
-      <a href="/Netchat.apk" download="Netchat.apk" class="btn-download-elegant" id="mobileDrawerDownloadBtn" style="justify-content: center; margin-top: 8px;">
+      <a href="/app" class="btn-open-web-nav" id="mobileDrawerOpenWebBtn" style="justify-content: center; margin-top: 8px;">
+        <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+        <span>Open Netchat Web</span>
+      </a>
+
+      <a href="/Netchat.apk" download="Netchat.apk" class="btn-download-elegant" id="mobileDrawerDownloadBtn" style="justify-content: center; margin-top: 4px;">
         <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
@@ -128,6 +151,15 @@
           </p>
 
           <div class="hero-cta-group">
+            <a href="/app" class="btn-open-web-hero" id="heroOpenWebBtn">
+              <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                <line x1="8" y1="21" x2="16" y2="21"></line>
+                <line x1="12" y1="17" x2="12" y2="21"></line>
+              </svg>
+              <span>Open Netchat Web</span>
+            </a>
+
             <a href="/Netchat.apk" download="Netchat.apk" class="btn-download-hero" id="heroDownloadBtn">
               <svg class="btn-download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -136,6 +168,15 @@
               </svg>
               <span id="heroDownloadBtnText">Download APK</span>
             </a>
+
+            <button type="button" class="btn-secondary-guide pwa-install-btn" id="heroInstallPwaBtn" style="display: none;">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M12 3v12"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <rect x="3" y="17" width="18" height="4" rx="1"></rect>
+              </svg>
+              <span>Install Netchat</span>
+            </button>
 
             <a href="#install" class="btn-secondary-guide" id="heroHowToInstallBtn">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
