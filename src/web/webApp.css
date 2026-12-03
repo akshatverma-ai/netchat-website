@@ -1,145 +1,241 @@
+/* Netchat Web App — 1:1 Android Pastel Glassmorphism Theme
+ * Matched directly to C:\Akshat\Netchat Compose theme:
+ * Color.kt, Type.kt, GlassComponents.kt, ChatsScreen.kt, ChatDetailScreen.kt, CallScreen.kt
+ */
 :root {
-  --nc-bg-0: #070A12;
-  --nc-bg-1: #0D1220;
-  --nc-bg-2: #131B2E;
-  --nc-bg-3: #1B253E;
-  --nc-border: rgba(148, 163, 184, 0.14);
-  --nc-border-strong: rgba(139, 92, 246, 0.38);
+  /* Core Pastel Background & Frosted Glass Surfaces (Color.kt) */
+  --nc-bg-gradient: linear-gradient(135deg, #EDE9FE 0%, #FCE7F3 26%, #E0F2FE 54%, #DDD6FE 78%, #FCE7F3 100%);
+  --nc-glass-sidebar: rgba(255, 255, 255, 0.65);
+  --nc-glass-white: rgba(255, 255, 255, 0.72);
+  --nc-glass-card: rgba(255, 255, 255, 0.77);
+  --nc-glass-high: rgba(255, 255, 255, 0.95);
+  --nc-glass-border: rgba(255, 255, 255, 0.80);
+  --nc-glass-border-subtle: rgba(255, 255, 255, 0.45);
+  --nc-shadow-purple: 0 8px 28px rgba(139, 92, 246, 0.14);
+  --nc-shadow-card: 0 4px 14px rgba(139, 92, 246, 0.10);
 
-  --nc-text: #F8FAFC;
-  --nc-text-dim: #94A3B8;
-  --nc-text-muted: #64748B;
-
+  /* Brand & Gradients */
   --nc-purple: #8B5CF6;
+  --nc-purple-dark: #7C3AED;
+  --nc-indigo: #6366F1;
   --nc-pink: #EC4899;
+  --nc-rose: #F43F5E;
   --nc-cyan: #06B6D4;
+  --nc-sky-tick: #7DD3FC;
   --nc-green: #10B981;
-  --nc-red: #EF4444;
-  --nc-grad: linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #06B6D4 100%);
-  --nc-font: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --nc-mono: 'JetBrains Mono', monospace;
+  --nc-error: #EF4444;
+  --nc-amber: #B45309;
+  --nc-amber-bg: #FEF3C7;
+
+  --nc-grad-primary: linear-gradient(90deg, #8B5CF6 0%, #EC4899 100%);
+  --nc-grad-rail-active: linear-gradient(135deg, #8B5CF6 0%, #9333EA 100%);
+  --nc-grad-chip-selected: linear-gradient(90deg, #8B5CF6 0%, #6366F1 100%);
+  --nc-grad-active-item: linear-gradient(90deg, #F43F5E 0%, #8B5CF6 50%, #6366F1 100%);
+  --nc-grad-bubble-out: linear-gradient(90deg, #EC4899 0%, #8B5CF6 50%, #06B6D4 100%);
+  --nc-grad-call: linear-gradient(135deg, #F3E8FF 0%, #EDE9FE 36%, #E0E7FF 68%, #FCE7F3 100%);
+
+  /* Typography */
+  --nc-text: #0F172A;
+  --nc-text-dim: #64748B;
+  --nc-text-muted: #94A3B8;
+  --nc-font: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --nc-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
-*, *::before, *::after {
+* {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-html, body {
+html,
+body {
   height: 100%;
-  font-family: var(--nc-font);
-  background: var(--nc-bg-0);
-  color: var(--nc-text);
   overflow: hidden;
+  font-family: var(--nc-font);
+  color: var(--nc-text);
+  background: var(--nc-bg-gradient);
   -webkit-font-smoothing: antialiased;
 }
 
-.nc-root {
-  height: 100vh;
-  width: 100vw;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  background:
-    radial-gradient(circle at 12% 10%, rgba(139, 92, 246, 0.14), transparent 36%),
-    radial-gradient(circle at 88% 85%, rgba(6, 182, 212, 0.12), transparent 36%),
-    var(--nc-bg-0);
+button,
+input,
+textarea {
+  font-family: inherit;
 }
 
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Custom subtle light scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.22);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.38);
+}
+
+/* Ambient Pastel Glow Orbs (GlassComponents.kt PastelBackground) */
+.nc-pastel-orbs {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.nc-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+}
+
+.nc-orb-cyan {
+  width: 420px;
+  height: 420px;
+  top: -110px;
+  right: -70px;
+  background: radial-gradient(circle, rgba(207, 250, 254, 0.72) 0%, rgba(207, 250, 254, 0) 70%);
+}
+
+.nc-orb-purple {
+  width: 460px;
+  height: 460px;
+  top: 32%;
+  left: -130px;
+  background: radial-gradient(circle, rgba(221, 214, 254, 0.68) 0%, rgba(221, 214, 254, 0) 70%);
+}
+
+.nc-orb-pink {
+  width: 400px;
+  height: 400px;
+  bottom: -100px;
+  right: 12%;
+  background: radial-gradient(circle, rgba(252, 231, 243, 0.75) 0%, rgba(252, 231, 243, 0) 70%);
+}
+
+.nc-root {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Boot Loader */
 .nc-boot-loader {
-  margin: auto;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 14px;
   color: var(--nc-text-dim);
   font-size: 14px;
+  font-weight: 500;
 }
 
 .nc-spinner {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 3px solid rgba(139, 92, 246, 0.25);
+  border: 3px solid rgba(139, 92, 246, 0.20);
   border-top-color: var(--nc-purple);
-  animation: ncSpin 0.8s linear infinite;
+  animation: nc-spin 0.8s linear infinite;
 }
 
-@keyframes ncSpin {
-  to { transform: rotate(360deg); }
+@keyframes nc-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* ================= AUTH SCREEN ================= */
+/* ================= AUTH SCREEN (PhoneAuthScreen.kt) ================= */
 .nc-auth-shell {
-  margin: auto;
-  width: 100%;
-  max-width: 440px;
-  padding: 20px;
-}
-
-.nc-auth-card {
-  background: rgba(13, 18, 32, 0.92);
-  backdrop-filter: blur(24px);
-  border: 1px solid var(--nc-border-strong);
-  border-radius: 28px;
-  padding: 36px 30px;
-  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55);
-  text-align: center;
-}
-
-.nc-auth-logo {
-  width: 72px;
-  height: 72px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--nc-border);
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 18px;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.nc-auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: var(--nc-glass-card);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 24px;
+  padding: 36px 28px 30px;
+  box-shadow: var(--nc-shadow-purple);
+  text-align: center;
+}
+
+.nc-auth-logo-ring {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  margin: 0 auto 16px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 8px 24px rgba(139, 92, 246, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .nc-auth-card h1 {
   font-size: 28px;
   font-weight: 800;
+  color: var(--nc-text);
   letter-spacing: -0.02em;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .nc-auth-sub {
   font-size: 14px;
   color: var(--nc-text-dim);
   line-height: 1.5;
-  margin-bottom: 26px;
+  margin-bottom: 24px;
 }
 
 .nc-btn-google {
   width: 100%;
-  display: flex;
+  height: 50px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  color: var(--nc-text);
+  border: 1px solid #E2E8F0;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 14px 20px;
-  border-radius: 14px;
-  border: none;
-  background: #FFFFFF;
-  color: #0F172A;
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 700;
   cursor: pointer;
-  transition: transform 150ms ease, box-shadow 150ms ease;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 .nc-btn-google:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 25px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.16);
 }
 
 .nc-btn-google:disabled {
-  opacity: 0.6;
-  cursor: wait;
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .nc-auth-divider {
@@ -149,6 +245,7 @@ html, body {
   margin: 20px 0 16px;
   color: var(--nc-text-muted);
   font-size: 12px;
+  font-weight: 500;
 }
 
 .nc-auth-divider::before,
@@ -156,7 +253,7 @@ html, body {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--nc-border);
+  background: rgba(148, 163, 184, 0.30);
 }
 
 .nc-phone-box {
@@ -168,159 +265,217 @@ html, body {
 
 .nc-input {
   width: 100%;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-2);
+  padding: 12px 16px;
+  border-radius: 24px;
+  border: 1px solid var(--nc-glass-border);
+  background: var(--nc-glass-white);
   color: var(--nc-text);
-  font-family: inherit;
   font-size: 14px;
   outline: none;
-  transition: border-color 150ms ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nc-input::placeholder {
+  color: var(--nc-text-muted);
 }
 
 .nc-input:focus {
   border-color: var(--nc-purple);
+  background: var(--nc-glass-high);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
 }
 
 .nc-btn-primary {
-  padding: 12px 18px;
-  border-radius: 12px;
   border: none;
-  background: var(--nc-grad);
-  color: #FFFFFF;
-  font-family: inherit;
+  border-radius: 22px;
+  padding: 11px 18px;
   font-size: 14px;
   font-weight: 700;
+  color: #FFFFFF;
+  background: var(--nc-grad-primary);
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.28);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  transition: opacity 0.15s ease, transform 0.14s ease;
+}
+
+.nc-btn-primary:hover {
+  opacity: 0.94;
+  transform: translateY(-1px);
 }
 
 .nc-btn-secondary {
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-2);
-  color: var(--nc-text);
-  font-family: inherit;
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 20px;
+  padding: 10px 16px;
   font-size: 13px;
   font-weight: 600;
+  color: var(--nc-text);
+  background: var(--nc-glass-high);
   cursor: pointer;
-  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .nc-btn-secondary:hover {
-  background: var(--nc-bg-3);
+  background: #FFFFFF;
+  border-color: rgba(139, 92, 246, 0.35);
 }
 
 .nc-auth-error {
   margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #FCA5A5;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
   font-size: 12.5px;
+  line-height: 1.45;
   text-align: left;
 }
 
 .nc-auth-links {
-  margin-top: 22px;
+  margin-top: 20px;
   display: flex;
-  justify-content: center;
-  gap: 16px;
-  font-size: 13px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--nc-text-dim);
 }
 
-.nc-auth-links a {
-  color: var(--nc-cyan);
-  text-decoration: none;
-  font-weight: 600;
+.nc-auth-links a:hover {
+  color: var(--nc-purple);
 }
 
-/* ================= SPLIT-PANE SHELL ================= */
+/* ================= MAIN APP SHELL (ChatsScreen + NetchatSidebarRail) ================= */
 .nc-app-shell {
   display: grid;
-  grid-template-columns: 360px 1fr;
-  height: 100vh;
-  width: 100vw;
-  overflow: hidden;
+  grid-template-columns: 62px 350px 1fr;
+  height: 100%;
+  width: 100%;
+  padding: 12px 12px 12px 0;
+  gap: 12px;
 }
 
-.nc-sidebar {
-  background: var(--nc-bg-1);
-  border-right: 1px solid var(--nc-border);
+/* Left Icon Navigation Rail (NetchatSidebarRail in GlassComponents.kt) */
+.nc-nav-rail {
+  width: 62px;
+  background: var(--nc-glass-sidebar);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--nc-glass-border);
+  border-left: none;
+  border-radius: 0 24px 24px 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 8px;
+  box-shadow: var(--nc-shadow-card);
+}
+
+.nc-rail-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.nc-rail-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(139, 92, 246, 0.14);
+}
+
+.nc-rail-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.nc-rail-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--nc-text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.nc-rail-btn:hover {
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--nc-purple);
+}
+
+.nc-rail-btn.active {
+  background: var(--nc-grad-rail-active);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.34);
+}
+
+.nc-rail-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Conversations Glass Sidebar */
+.nc-sidebar {
+  background: var(--nc-glass-sidebar);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  box-shadow: var(--nc-shadow-card);
 }
 
 .nc-sidebar-header {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--nc-border);
+  padding: 16px 16px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.nc-me-chip {
+.nc-sidebar-title-wrap {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
-.nc-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.nc-chats-heading {
+  font-size: 26px;
   font-weight: 800;
-  font-size: 15px;
-  color: #FFFFFF;
-  position: relative;
-  overflow: hidden;
-}
-
-.nc-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.nc-online-dot {
-  position: absolute;
-  bottom: 1px;
-  right: 1px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--nc-green);
-  border: 2px solid var(--nc-bg-1);
-}
-
-.nc-me-meta {
-  min-width: 0;
-}
-
-.nc-me-name {
-  font-size: 14.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--nc-text);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 .nc-me-sub {
@@ -329,6 +484,46 @@ html, body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.nc-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  color: #FFFFFF;
+  position: relative;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.16);
+}
+
+.nc-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.nc-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.nc-online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--nc-green);
+  border: 2px solid #FFFFFF;
 }
 
 .nc-icon-actions {
@@ -340,30 +535,47 @@ html, body {
 .nc-icon-btn {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--nc-text-dim);
+  border-radius: 50%;
+  border: 1px solid var(--nc-glass-border);
+  background: var(--nc-glass-white);
+  color: var(--nc-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  text-decoration: none;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
 
 .nc-icon-btn:hover {
-  background: rgba(139, 92, 246, 0.18);
-  color: #FFFFFF;
-  border-color: var(--nc-border-strong);
+  background: #FFFFFF;
+  color: var(--nc-purple);
 }
 
+.nc-fab-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--nc-grad-primary);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.28);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.nc-fab-btn:hover {
+  transform: scale(1.05);
+}
+
+/* Search & Filter Chips (GlassTextField + GlassFilterChip) */
 .nc-sidebar-tools {
-  padding: 12px 14px 10px;
+  padding: 6px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border-bottom: 1px solid var(--nc-border);
 }
 
 .nc-search-wrap {
@@ -372,77 +584,110 @@ html, body {
 
 .nc-search-wrap svg {
   position: absolute;
-  left: 12px;
+  left: 14px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--nc-text-muted);
-  pointer-events: none;
 }
 
 .nc-search-input {
   width: 100%;
-  padding: 10px 12px 10px 36px;
-  border-radius: 12px;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-2);
+  padding: 10px 14px 10px 38px;
+  border-radius: 24px;
+  border: 1px solid var(--nc-glass-border);
+  background: var(--nc-glass-white);
   color: var(--nc-text);
-  font-family: inherit;
   font-size: 13.5px;
   outline: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.nc-search-input::placeholder {
+  color: var(--nc-text-muted);
 }
 
 .nc-search-input:focus {
+  background: var(--nc-glass-high);
   border-color: var(--nc-purple);
 }
 
 .nc-filter-tabs {
   display: flex;
   gap: 8px;
-  align-items: center;
 }
 
 .nc-tab-pill {
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--nc-border);
-  background: transparent;
-  color: var(--nc-text-dim);
-  font-family: inherit;
-  font-size: 12px;
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 12.5px;
   font-weight: 600;
+  color: var(--nc-text-dim);
+  background: var(--nc-glass-white);
+  border: 1px solid var(--nc-glass-border);
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.nc-tab-pill:hover {
+  background: var(--nc-glass-high);
+  color: var(--nc-text);
 }
 
 .nc-tab-pill.active {
-  background: rgba(139, 92, 246, 0.22);
-  border-color: var(--nc-purple);
+  background: var(--nc-grad-chip-selected);
   color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.24);
 }
 
+/* Conversation Rows (GlassChatItem in ChatsScreen.kt) */
 .nc-chat-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 2px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .nc-chat-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 12px;
-  border-radius: 14px;
+  padding: 11px 14px;
+  border-radius: 20px;
   cursor: pointer;
-  transition: background 140ms ease;
-  margin-bottom: 2px;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
 .nc-chat-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.78);
+  border-color: var(--nc-glass-border);
 }
 
 .nc-chat-item.active {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.2), rgba(6, 182, 212, 0.12));
-  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: var(--nc-grad-active-item);
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.25);
+}
+
+.nc-chat-item.active .nc-chat-name,
+.nc-chat-item.active .nc-chat-time,
+.nc-chat-item.active .nc-chat-preview {
+  color: #FFFFFF;
+}
+
+.nc-chat-item.active .nc-chat-time {
+  opacity: 0.90;
+}
+
+.nc-chat-item.active .nc-chat-preview {
+  opacity: 0.95;
 }
 
 .nc-chat-meta {
@@ -453,14 +698,15 @@ html, body {
 .nc-chat-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .nc-chat-name {
   font-size: 14.5px;
   font-weight: 700;
+  color: var(--nc-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -468,6 +714,7 @@ html, body {
 
 .nc-chat-time {
   font-size: 11px;
+  font-weight: 500;
   color: var(--nc-text-muted);
   flex-shrink: 0;
 }
@@ -492,69 +739,90 @@ html, body {
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--nc-grad);
+  background: var(--nc-purple);
   color: #FFFFFF;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.nc-chat-item.active .nc-unread-badge {
+  background: var(--nc-pink);
 }
 
 .nc-sidebar-footer {
-  padding: 10px 14px;
-  border-top: 1px solid var(--nc-border);
+  padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.65);
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  align-items: center;
   font-size: 12px;
+  font-weight: 500;
   color: var(--nc-text-dim);
 }
 
-.nc-sidebar-footer a {
-  color: var(--nc-cyan);
-  text-decoration: none;
-  font-weight: 600;
+.nc-sidebar-footer a:hover {
+  color: var(--nc-purple);
 }
 
-/* ================= CONVERSATION PANE ================= */
+/* ================= MAIN CONVERSATION PANE (ChatDetailScreen.kt) ================= */
 .nc-main-pane {
   display: flex;
   flex-direction: column;
-  height: 100vh;
   min-width: 0;
+  min-height: 0;
   position: relative;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.36);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--nc-glass-border);
+  box-shadow: var(--nc-shadow-card);
+  padding: 10px 14px 12px;
+  overflow: hidden;
 }
 
 .nc-welcome-pane {
   margin: auto;
   max-width: 440px;
   text-align: center;
-  padding: 32px;
+  padding: 36px 28px;
+  background: var(--nc-glass-card);
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 24px;
+  box-shadow: var(--nc-shadow-purple);
 }
 
 .nc-welcome-pane h2 {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
-  margin: 16px 0 8px;
+  color: var(--nc-text);
+  margin: 14px 0 8px;
 }
 
 .nc-welcome-pane p {
   font-size: 14px;
   color: var(--nc-text-dim);
-  line-height: 1.6;
-  margin-bottom: 22px;
+  line-height: 1.55;
+  margin-bottom: 20px;
 }
 
+/* Floating Frosted Top Chat Header (ChatDetailScreen.kt) */
 .nc-chat-header {
-  padding: 12px 20px;
-  background: rgba(13, 18, 32, 0.9);
-  backdrop-filter: blur(18px);
-  border-bottom: 1px solid var(--nc-border);
+  padding: 10px 14px;
+  background: var(--nc-glass-white);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  box-shadow: 0 3px 12px rgba(139, 92, 246, 0.08);
 }
 
 .nc-chat-header-left {
@@ -568,24 +836,52 @@ html, body {
   display: none;
 }
 
+.nc-me-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--nc-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .nc-peer-status {
   font-size: 12px;
+  font-weight: 500;
   color: var(--nc-text-dim);
 }
 
 .nc-peer-status.online {
   color: var(--nc-green);
+  font-weight: 600;
 }
 
 .nc-peer-status.typing {
-  color: var(--nc-cyan);
-  font-style: italic;
+  color: var(--nc-purple);
+  font-weight: 600;
 }
 
+.nc-unsaved-pill {
+  border: 1px solid #FDE68A;
+  background: var(--nc-amber-bg);
+  color: var(--nc-amber);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.nc-unsaved-pill:hover {
+  transform: translateY(-1px);
+}
+
+/* Messages Scroll Area */
 .nc-messages-area {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 24px;
+  padding: 14px 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -593,19 +889,20 @@ html, body {
 
 .nc-date-sep {
   align-self: center;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--nc-border);
-  font-size: 11px;
+  margin: 6px 0;
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: var(--nc-glass-white);
+  border: 1px solid var(--nc-glass-border);
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--nc-text-dim);
-  margin: 8px 0;
 }
 
 .nc-msg-row {
   display: flex;
   flex-direction: column;
-  max-width: min(68%, 560px);
+  max-width: 72%;
   position: relative;
 }
 
@@ -619,47 +916,88 @@ html, body {
   align-items: flex-start;
 }
 
+.nc-msg-bubble-wrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.nc-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: var(--nc-purple);
+  overflow: hidden;
+  border: 1.5px solid #FFFFFF;
+}
+
+.nc-msg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Frosted White Incoming + Vibrant Magenta-Purple-Cyan Outgoing (ChatDetailScreen.kt) */
 .nc-bubble {
   padding: 10px 14px;
-  border-radius: 18px;
   font-size: 14.5px;
-  line-height: 1.48;
+  line-height: 1.45;
   word-break: break-word;
-  position: relative;
 }
 
 .nc-msg-row.out .nc-bubble {
-  background: linear-gradient(135deg, #7C3AED 0%, #9333EA 50%, #0891B2 100%);
+  border-radius: 20px 20px 4px 20px;
+  background: var(--nc-grad-bubble-out);
   color: #FFFFFF;
-  border-bottom-right-radius: 5px;
-  box-shadow: 0 8px 24px rgba(124, 58, 237, 0.24);
+  box-shadow: 0 6px 16px rgba(139, 92, 246, 0.22);
 }
 
 .nc-msg-row.in .nc-bubble {
-  background: var(--nc-bg-2);
-  border: 1px solid var(--nc-border);
+  border-radius: 20px 20px 20px 4px;
+  background: var(--nc-glass-high);
+  border: 1px solid var(--nc-glass-border);
   color: var(--nc-text);
-  border-bottom-left-radius: 5px;
+  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.10);
 }
 
 .nc-bubble.deleted {
   font-style: italic;
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .nc-reply-quote {
   padding: 6px 10px;
-  border-left: 3px solid var(--nc-cyan);
-  background: rgba(0, 0, 0, 0.22);
-  border-radius: 8px;
+  border-radius: 10px;
   margin-bottom: 6px;
   font-size: 12px;
 }
 
+.nc-msg-row.out .nc-reply-quote {
+  background: rgba(255, 255, 255, 0.22);
+  border-left: 3px solid #FFFFFF;
+}
+
+.nc-msg-row.in .nc-reply-quote {
+  background: rgba(139, 92, 246, 0.10);
+  border-left: 3px solid var(--nc-purple);
+}
+
 .nc-reply-quote strong {
   display: block;
-  color: var(--nc-cyan);
+  font-size: 11px;
   margin-bottom: 2px;
+}
+
+.nc-msg-row.in .nc-reply-quote strong {
+  color: var(--nc-purple);
 }
 
 .nc-msg-footer {
@@ -669,7 +1007,11 @@ html, body {
   gap: 5px;
   margin-top: 4px;
   font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+}
+
+.nc-msg-row.out .nc-msg-footer {
+  color: rgba(255, 255, 255, 0.86);
 }
 
 .nc-msg-row.in .nc-msg-footer {
@@ -677,13 +1019,14 @@ html, body {
 }
 
 .nc-tick-read {
-  color: #38BDF8;
+  color: var(--nc-sky-tick);
+  font-weight: 700;
 }
 
 .nc-msg-actions {
   display: none;
   gap: 4px;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 .nc-msg-row:hover .nc-msg-actions {
@@ -691,60 +1034,67 @@ html, body {
 }
 
 .nc-msg-action-btn {
-  padding: 2px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-2);
+  border: 1px solid var(--nc-glass-border);
+  background: var(--nc-glass-high);
   color: var(--nc-text-dim);
-  font-family: inherit;
+  border-radius: 999px;
+  padding: 2px 9px;
   font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .nc-msg-action-btn:hover {
-  color: #FFFFFF;
-  border-color: var(--nc-purple);
+  color: var(--nc-purple);
+  background: #FFFFFF;
 }
 
-/* Media in Bubbles */
+/* Media inside bubbles */
 .nc-media-img {
-  max-width: 300px;
-  max-height: 320px;
-  border-radius: 12px;
   display: block;
-  cursor: pointer;
-  margin-bottom: 4px;
+  max-width: 280px;
+  max-height: 280px;
+  border-radius: 14px;
+  cursor: zoom-in;
+  margin-bottom: 5px;
+  object-fit: cover;
 }
 
 .nc-media-video {
-  max-width: 320px;
-  max-height: 260px;
-  border-radius: 12px;
-  background: #000;
-  margin-bottom: 4px;
+  display: block;
+  max-width: 300px;
+  max-height: 280px;
+  border-radius: 14px;
+  margin-bottom: 5px;
 }
 
 .nc-voice-box {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 230px;
+  gap: 8px;
+  min-width: 220px;
 }
 
 .nc-voice-box audio {
+  width: 230px;
   height: 34px;
-  max-width: 240px;
 }
 
 .nc-doc-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  min-width: 230px;
+  min-width: 210px;
+}
+
+.nc-msg-row.out .nc-doc-card {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.nc-msg-row.in .nc-doc-card {
+  background: rgba(139, 92, 246, 0.08);
 }
 
 .nc-doc-meta {
@@ -754,7 +1104,7 @@ html, body {
 
 .nc-doc-name {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -762,71 +1112,86 @@ html, body {
 
 .nc-doc-size {
   font-size: 11px;
-  opacity: 0.78;
+  opacity: 0.8;
 }
 
-/* Composer */
+/* Reply Banner & Upload Bar */
 .nc-reply-banner {
-  padding: 8px 20px;
-  background: var(--nc-bg-2);
-  border-top: 1px solid var(--nc-border);
+  padding: 8px 14px;
+  margin: 0 4px 6px;
+  background: var(--nc-glass-high);
+  border: 1px solid var(--nc-glass-border);
+  border-left: 3px solid var(--nc-purple);
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-size: 12.5px;
 }
 
 .nc-upload-bar {
-  padding: 8px 20px;
-  background: rgba(139, 92, 246, 0.14);
-  border-top: 1px solid var(--nc-border-strong);
-  font-size: 12.5px;
+  padding: 8px 14px;
+  margin: 0 4px 6px;
+  background: var(--nc-glass-high);
+  border: 1px solid rgba(139, 92, 246, 0.30);
+  border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--nc-purple);
 }
 
+/* Floating Frosted Glass Pill Composer (ChatDetailScreen.kt) */
 .nc-composer {
-  padding: 12px 18px;
-  background: rgba(13, 18, 32, 0.94);
-  border-top: 1px solid var(--nc-border);
+  padding: 6px 8px;
+  background: var(--nc-glass-high);
+  border: 1px solid var(--nc-glass-border);
+  border-radius: 28px;
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.14);
 }
 
 .nc-composer-input {
   flex: 1;
+  min-height: 36px;
+  max-height: 112px;
   resize: none;
-  min-height: 42px;
-  max-height: 120px;
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-2);
+  border: none;
+  background: transparent;
+  padding: 8px 6px;
   color: var(--nc-text);
-  font-family: inherit;
   font-size: 14.5px;
-  line-height: 1.4;
   outline: none;
+  line-height: 1.4;
 }
 
-.nc-composer-input:focus {
-  border-color: var(--nc-purple);
+.nc-composer-input::placeholder {
+  color: var(--nc-text-muted);
 }
 
 .nc-send-btn {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
   border: none;
-  background: var(--nc-grad);
+  background: var(--nc-grad-primary);
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.30);
+  transition: transform 0.14s ease;
+}
+
+.nc-send-btn:hover {
+  transform: scale(1.06);
 }
 
 .nc-recording-pill {
@@ -834,35 +1199,42 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
-  border-radius: 14px;
-  background: rgba(239, 68, 68, 0.14);
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  font-size: 13.5px;
+  padding: 6px 12px;
+  border-radius: 22px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .nc-rec-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: var(--nc-red);
+  background: var(--nc-error);
   display: inline-block;
   margin-right: 8px;
-  animation: ncPulse 1s infinite;
+  animation: nc-pulse 1s infinite;
 }
 
-@keyframes ncPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
+@keyframes nc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
-/* ================= MODALS & CALL OVERLAY ================= */
+/* ================= MODALS & CALL OVERLAY (CallScreen.kt & IncomingCallDialog.kt) ================= */
 .nc-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
-  background: rgba(5, 8, 15, 0.78);
-  backdrop-filter: blur(12px);
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -871,51 +1243,71 @@ html, body {
 
 .nc-modal {
   width: 100%;
-  max-width: 440px;
-  background: var(--nc-bg-1);
-  border: 1px solid var(--nc-border-strong);
+  max-width: 420px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(24px);
+  border: 1px solid #FFFFFF;
   border-radius: 24px;
   padding: 24px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 20px 44px rgba(139, 92, 246, 0.24);
+  color: var(--nc-text);
 }
 
 .nc-modal h3 {
   font-size: 19px;
   font-weight: 800;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .nc-modal p {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--nc-text-dim);
   margin-bottom: 16px;
+  line-height: 1.45;
 }
 
+/* Call Overlay matching CallScreen.kt light pastel glass UI */
 .nc-call-overlay {
   position: fixed;
   inset: 0;
-  z-index: 300;
-  background: rgba(7, 10, 18, 0.96);
+  z-index: 95;
+  background: var(--nc-grad-call);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 28px 24px 36px;
+  padding: 24px 20px 30px;
+}
+
+.nc-call-top-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #FFFFFF;
+  border-radius: 24px;
+  padding: 12px 28px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(139, 92, 246, 0.14);
+}
+
+.nc-call-top-pill h2 {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--nc-text);
 }
 
 .nc-call-stage {
   position: relative;
   width: 100%;
-  max-width: 960px;
+  max-width: 820px;
   flex: 1;
+  margin: 18px 0;
   border-radius: 28px;
   overflow: hidden;
-  background: var(--nc-bg-1);
-  border: 1px solid var(--nc-border);
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid #FFFFFF;
+  box-shadow: 0 12px 34px rgba(139, 92, 246, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 16px 0;
 }
 
 .nc-remote-video {
@@ -926,16 +1318,15 @@ html, body {
 
 .nc-local-pip {
   position: absolute;
-  top: 18px;
   right: 18px;
+  bottom: 18px;
   width: 180px;
-  height: 130px;
-  border-radius: 16px;
+  height: 120px;
+  border-radius: 18px;
   object-fit: cover;
-  transform: scaleX(-1);
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  background: #000;
+  border: 2px solid #FFFFFF;
+  background: #0F172A;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
 }
 
 .nc-call-avatar-stage {
@@ -943,63 +1334,79 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  text-align: center;
+}
+
+.nc-call-halo {
+  padding: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.22) 0%, rgba(236, 72, 153, 0.08) 65%, transparent 72%);
 }
 
 .nc-call-controls {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 12px 24px;
-  border-radius: 999px;
-  background: var(--nc-bg-2);
-  border: 1px solid var(--nc-border);
+  gap: 18px;
+  padding: 12px 22px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #FFFFFF;
+  box-shadow: 0 10px 28px rgba(139, 92, 246, 0.20);
 }
 
 .nc-call-btn {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  border: 1px solid var(--nc-border);
-  background: var(--nc-bg-3);
-  color: #FFFFFF;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  background: #F8FAFC;
+  color: var(--nc-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.nc-call-btn:hover {
+  transform: scale(1.06);
+  background: #FFFFFF;
 }
 
 .nc-call-btn.active {
-  background: rgba(139, 92, 246, 0.35);
+  background: #EDE9FE;
+  color: var(--nc-purple);
   border-color: var(--nc-purple);
 }
 
 .nc-call-btn.danger {
-  background: var(--nc-red);
-  border-color: var(--nc-red);
+  background: var(--nc-error);
+  color: #FFFFFF;
+  border-color: transparent;
 }
 
 .nc-call-btn.accept {
   background: var(--nc-green);
-  border-color: var(--nc-green);
+  color: #FFFFFF;
+  border-color: transparent;
 }
 
+/* Toast */
 .nc-toast {
   position: fixed;
-  bottom: 24px;
   left: 50%;
+  bottom: 24px;
   transform: translateX(-50%) translateY(20px);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 500;
+  z-index: 100;
   padding: 10px 18px;
   border-radius: 999px;
-  background: var(--nc-bg-2);
-  border: 1px solid var(--nc-border-strong);
+  background: rgba(15, 23, 42, 0.90);
   color: #FFFFFF;
   font-size: 13px;
-  font-weight: 600;
-  transition: opacity 180ms ease, transform 180ms ease;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .nc-toast.show {
@@ -1007,15 +1414,31 @@ html, body {
   transform: translateX(-50%) translateY(0);
 }
 
+/* ================= RESPONSIVE MOBILE LAYOUT ================= */
+@media (max-width: 960px) {
+  .nc-app-shell {
+    grid-template-columns: 300px 1fr;
+    padding: 10px;
+  }
+  .nc-nav-rail {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
   .nc-app-shell {
     grid-template-columns: 1fr;
+    padding: 8px;
+    gap: 0;
+  }
+  .nc-main-pane {
+    display: none;
   }
   .nc-app-shell.chat-open .nc-sidebar {
     display: none;
   }
-  .nc-app-shell:not(.chat-open) .nc-main-pane {
-    display: none;
+  .nc-app-shell.chat-open .nc-main-pane {
+    display: flex;
   }
   .nc-mobile-back {
     display: inline-flex;

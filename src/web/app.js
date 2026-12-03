@@ -98,12 +98,11 @@ function formatDuration(sec = 0) {
 
 function logoSvg(size = 34) {
   return `
-    <svg width="${size}" height="${size}" viewBox="0 0 34 34" fill="none">
-      <circle cx="12" cy="11" r="8" fill="#38BDF8" fill-opacity="0.95" />
-      <circle cx="21" cy="13" r="8" fill="#EC4899" fill-opacity="0.9" />
-      <circle cx="13" cy="22" r="7.5" fill="#A855F7" fill-opacity="0.9" />
-      <circle cx="22" cy="22" r="6" fill="#10B981" fill-opacity="0.95" />
-      <circle cx="17" cy="17" r="4.5" fill="#3B82F6" fill-opacity="0.85" />
+    <svg width="${size}" height="${size}" viewBox="0 0 36 36" fill="none">
+      <circle cx="13" cy="12" r="8.2" fill="#06B6D4" fill-opacity="0.88" />
+      <circle cx="22.5" cy="12" r="8.2" fill="#EC4899" fill-opacity="0.88" />
+      <circle cx="13" cy="22" r="8.2" fill="#8B5CF6" fill-opacity="0.88" />
+      <circle cx="22.5" cy="22" r="7.2" fill="#10B981" fill-opacity="0.90" />
     </svg>
   `;
 }
@@ -139,9 +138,9 @@ function renderAuthView() {
   rootEl.innerHTML = `
     <div class="nc-auth-shell">
       <div class="nc-auth-card">
-        <div class="nc-auth-logo">${logoSvg(46)}</div>
-        <h1>Netchat Web</h1>
-        <p class="nc-auth-sub">Sign in with the same Google or Phone account used in your Netchat Android app to sync contacts, media, and WebRTC calls.</p>
+        <div class="nc-auth-logo-ring">${logoSvg(56)}</div>
+        <h1>Netchat</h1>
+        <p class="nc-auth-sub">Decentralized Peer-to-Peer &amp; Mesh Messenger — synced with your Google or Phone account.</p>
 
         <button type="button" id="googleSignInBtn" class="nc-btn-google">
           <svg width="20" height="20" viewBox="0 0 48 48">
@@ -244,32 +243,65 @@ function renderWorkspaceSkeleton() {
 
   rootEl.innerHTML = `
     <div id="ncAppShell" class="nc-app-shell">
+      <nav class="nc-nav-rail" aria-label="Netchat Navigation">
+        <div class="nc-rail-top">
+          <a href="/" class="nc-rail-logo" title="Netchat Landing Page">${logoSvg(24)}</a>
+          <div class="nc-rail-items">
+            <button type="button" class="nc-rail-btn active" title="Chats">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+            </button>
+            <button type="button" class="nc-rail-btn" id="railNewChatBtn" title="New Chat (Search Gmail)">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
+              </svg>
+            </button>
+            <a href="/" class="nc-rail-btn" title="Download Android APK">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+            </a>
+          </div>
+        </div>
+        <div class="nc-rail-bottom">
+          <div class="nc-avatar-wrap" title="${escapeHtml(name)}">
+            <div class="nc-avatar" style="width:36px; height:36px; font-size:13px; background: linear-gradient(135deg, #8B5CF6, #EC4899);">
+              ${avatarHtml}
+            </div>
+            <span class="nc-online-dot" style="width:10px; height:10px;"></span>
+          </div>
+        </div>
+      </nav>
+
       <aside class="nc-sidebar">
         <div class="nc-sidebar-header">
-          <div class="nc-me-chip">
-            <div class="nc-avatar" style="background: linear-gradient(135deg, #8B5CF6, #EC4899);">
-              ${avatarHtml}
-              <span class="nc-online-dot"></span>
+          <div class="nc-sidebar-title-wrap">
+            <div class="nc-avatar-wrap">
+              <div class="nc-avatar" style="width:40px; height:40px; font-size:15px; background: linear-gradient(135deg, #8B5CF6, #EC4899);">
+                ${avatarHtml}
+              </div>
+              <span class="nc-online-dot" style="width:11px; height:11px;"></span>
             </div>
-            <div class="nc-me-meta">
-              <div class="nc-me-name">${escapeHtml(name)}</div>
-              <div class="nc-me-sub">${escapeHtml(email)}</div>
+            <div style="min-width:0;">
+              <div class="nc-chats-heading">Chats</div>
+              <div class="nc-me-sub">${escapeHtml(email || name)}</div>
             </div>
           </div>
 
           <div class="nc-icon-actions">
-            <button type="button" class="nc-icon-btn" id="newChatBtn" title="New Chat (Search Gmail)">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <button type="button" class="nc-fab-btn" id="newChatBtn" title="New Chat (Search Gmail)">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14"/>
               </svg>
             </button>
             <button type="button" class="nc-icon-btn" data-pwa-install id="sidebarInstallBtn" title="Install Netchat Desktop App" style="display:${deferredPwaPrompt ? 'inline-flex' : 'none'};">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><rect x="3" y="17" width="18" height="4" rx="1"/>
               </svg>
             </button>
             <button type="button" class="nc-icon-btn" id="logoutBtn" title="Sign Out">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
               </svg>
             </button>
@@ -284,7 +316,7 @@ function renderWorkspaceSkeleton() {
             <input type="text" id="chatSearchInput" class="nc-search-input" placeholder="Search conversations...">
           </div>
           <div class="nc-filter-tabs">
-            <button type="button" class="nc-tab-pill active" data-filter="all">All Chats</button>
+            <button type="button" class="nc-tab-pill active" data-filter="all">All</button>
             <button type="button" class="nc-tab-pill" data-filter="unread">Unread</button>
           </div>
         </div>
@@ -293,14 +325,14 @@ function renderWorkspaceSkeleton() {
 
         <div class="nc-sidebar-footer">
           <a href="/">Download Android APK</a>
-          <span>Netchat Web • v1.2.2</span>
+          <span>Netchat • v1.2.2</span>
         </div>
       </aside>
 
       <main id="mainPaneEl" class="nc-main-pane">
         <div id="welcomePane" class="nc-welcome-pane">
-          ${logoSvg(64)}
-          <h2>Netchat Web</h2>
+          <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:12px;">${logoSvg(50)}</div>
+          <h2>Netchat</h2>
           <p>Real-time messaging, encrypted media via Supabase Storage, and browser-to-mobile WebRTC voice &amp; video calling — synced directly with your Android account.</p>
           <button type="button" id="welcomeNewChatBtn" class="nc-btn-primary">Start or Search Chat by Gmail</button>
         </div>
@@ -313,7 +345,9 @@ function renderWorkspaceSkeleton() {
                   <polyline points="15 18 9 12 15 6"/>
                 </svg>
               </button>
-              <div id="peerHeaderAvatar" class="nc-avatar"></div>
+              <div class="nc-avatar-wrap">
+                <div id="peerHeaderAvatar" class="nc-avatar" style="width:40px; height:40px; font-size:15px;"></div>
+              </div>
               <div style="min-width:0;">
                 <div id="peerHeaderName" class="nc-me-name">Contact</div>
                 <div id="peerHeaderStatus" class="nc-peer-status">Offline</div>
@@ -321,7 +355,7 @@ function renderWorkspaceSkeleton() {
             </div>
 
             <div class="nc-icon-actions">
-              <button type="button" id="savePeerBtn" class="nc-btn-secondary" style="display:none; padding:6px 12px; font-size:12px;">Save Contact</button>
+              <button type="button" id="savePeerBtn" class="nc-unsaved-pill" style="display:none;">+ Save Contact</button>
               <button type="button" id="voiceCallBtn" class="nc-icon-btn" title="Voice Call">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
@@ -344,7 +378,7 @@ function renderWorkspaceSkeleton() {
 
           <div id="replyBanner" class="nc-reply-banner" style="display:none;">
             <div>
-              <strong id="replyBannerSender" style="color:var(--nc-cyan);">Replying</strong>
+              <strong id="replyBannerSender" style="color:var(--nc-purple);">Replying</strong>
               <div id="replyBannerText" style="color:var(--nc-text-dim);"></div>
             </div>
             <button type="button" id="cancelReplyBtn" class="nc-icon-btn" style="width:28px; height:28px;">✕</button>
@@ -412,10 +446,12 @@ function renderWorkspaceSkeleton() {
       </div>
     </div>
 
-    <!-- Incoming Call Modal -->
+    <!-- Incoming Call Modal (IncomingCallDialog.kt) -->
     <div id="incomingCallModal" class="nc-modal-backdrop" style="display:none;">
       <div class="nc-modal" style="text-align:center;">
-        <div id="incomingCallAvatar" class="nc-avatar" style="width:76px; height:76px; font-size:28px; margin:0 auto 14px; background:var(--nc-grad);"></div>
+        <div class="nc-call-halo" style="display:inline-block; margin-bottom:10px;">
+          <div id="incomingCallAvatar" class="nc-avatar" style="width:76px; height:76px; font-size:28px; margin:0 auto; background:var(--nc-grad-primary);"></div>
+        </div>
         <h3 id="incomingCallName">Incoming Call</h3>
         <p id="incomingCallSubtitle">Incoming Voice Call...</p>
         <div style="display:flex; justify-content:center; gap:28px; margin-top:20px;">
@@ -434,11 +470,11 @@ function renderWorkspaceSkeleton() {
       </div>
     </div>
 
-    <!-- Active Call Overlay -->
+    <!-- Active Call Overlay (CallScreen.kt Pastel Glass UI) -->
     <div id="activeCallOverlay" class="nc-call-overlay" style="display:none;">
-      <div style="text-align:center;">
-        <h2 id="activeCallPeerName" style="font-size:22px; font-weight:800;">Contact</h2>
-        <div id="activeCallStatusLabel" style="font-size:13.5px; color:var(--nc-cyan); margin-top:4px;">Calling...</div>
+      <div class="nc-call-top-pill">
+        <h2 id="activeCallPeerName">Contact</h2>
+        <div id="activeCallStatusLabel" style="font-size:13.5px; color:var(--nc-purple); font-weight:600; margin-top:2px;">Calling...</div>
       </div>
 
       <div class="nc-call-stage">
@@ -447,8 +483,10 @@ function renderWorkspaceSkeleton() {
         <audio id="callRemoteAudio" autoplay></audio>
 
         <div id="callAvatarFallback" class="nc-call-avatar-stage">
-          <div id="activeCallAvatar" class="nc-avatar" style="width:104px; height:104px; font-size:36px; background:var(--nc-grad);"></div>
-          <div style="color:var(--nc-text-dim); font-size:14px;" id="activeCallCenterHint">Encrypted WebRTC P2P Audio</div>
+          <div class="nc-call-halo">
+            <div id="activeCallAvatar" class="nc-avatar" style="width:104px; height:104px; font-size:36px; background:var(--nc-grad-primary);"></div>
+          </div>
+          <div style="color:var(--nc-text-dim); font-size:14px; font-weight:500;" id="activeCallCenterHint">Encrypted WebRTC P2P Audio</div>
         </div>
       </div>
 
@@ -502,6 +540,7 @@ function bindWorkspaceEvents() {
     document.getElementById('lookupEmailInput')?.focus();
   };
   document.getElementById('newChatBtn')?.addEventListener('click', openNewChat);
+  document.getElementById('railNewChatBtn')?.addEventListener('click', openNewChat);
   document.getElementById('welcomeNewChatBtn')?.addEventListener('click', openNewChat);
   document.getElementById('closeNewChatModalBtn')?.addEventListener('click', () => {
     const modal = document.getElementById('newChatModal');
@@ -520,7 +559,7 @@ function bindWorkspaceEvents() {
         return;
       }
       box.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; border-radius:14px; background:var(--nc-bg-2); border:1px solid var(--nc-border);">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; border-radius:16px; background:var(--nc-glass-white); border:1px solid var(--nc-glass-border);">
           <div style="min-width:0;">
             <div style="font-weight:700; font-size:14.5px;">${escapeHtml(peer.displayName)}</div>
             <div style="font-size:12px; color:var(--nc-text-dim);">${escapeHtml(peer.email)}</div>
@@ -882,9 +921,12 @@ function renderChatList() {
       const avatarContent = c.photoURL
         ? `<img src="${escapeHtml(c.photoURL)}" alt="${escapeHtml(c.name)}">`
         : escapeHtml((c.name?.[0] || 'U').toUpperCase());
+      const tickColor = isActive
+        ? (c.lastMsgStatus === 'READ' ? '#7DD3FC' : 'rgba(255,255,255,0.85)')
+        : (c.lastMsgStatus === 'READ' ? '#06B6D4' : 'var(--nc-text-muted)');
       const tickHtml =
         c.lastSenderId === currentUser?.uid && c.lastMsgStatus
-          ? `<span style="font-size:11px; margin-right:4px; color:${c.lastMsgStatus === 'READ' ? '#38BDF8' : 'var(--nc-text-muted)'};">${c.lastMsgStatus === 'SENT' ? '✓' : '✓✓'}</span>`
+          ? `<span style="font-size:11px; margin-right:4px; color:${tickColor};">${c.lastMsgStatus === 'SENT' ? '✓' : '✓✓'}</span>`
           : '';
       return `
         <div class="nc-chat-item ${isActive ? 'active' : ''}" data-chat-id="${escapeHtml(c.chatId)}">
@@ -1111,16 +1153,27 @@ function renderMessages() {
       ? `<span class="${status === 'READ' ? 'nc-tick-read' : ''}">${status === 'SENT' ? '✓' : '✓✓'}</span>`
       : '';
 
+    const incomingAvatarHtml = !isOut
+      ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.color || 'var(--nc-purple)')};">${
+          conv.photoURL
+            ? `<img src="${escapeHtml(conv.photoURL)}" alt="${escapeHtml(conv.name)}">`
+            : escapeHtml((conv.name?.[0] || 'U').toUpperCase())
+        }</div>`
+      : '';
+
     const showTextLine = msg.deletedForEveryone || msg.type === 'TEXT' || !msg.mediaUrl;
     row.innerHTML = `
-      <div class="nc-bubble ${msg.deletedForEveryone ? 'deleted' : ''}">
-        ${replyHtml}
-        <div class="nc-media-slot"></div>
-        ${showTextLine ? `<div>${escapeHtml(msg.text)}</div>` : ''}
-        <div class="nc-msg-footer">
-          ${msg.edited && !msg.deletedForEveryone ? '<span>edited</span>' : ''}
-          <span>${formatTime(msg.createdAt)}</span>
-          ${tickHtml}
+      <div class="nc-msg-bubble-wrap">
+        ${incomingAvatarHtml}
+        <div class="nc-bubble ${msg.deletedForEveryone ? 'deleted' : ''}">
+          ${replyHtml}
+          <div class="nc-media-slot"></div>
+          ${showTextLine ? `<div>${escapeHtml(msg.text)}</div>` : ''}
+          <div class="nc-msg-footer">
+            ${msg.edited && !msg.deletedForEveryone ? '<span>edited</span>' : ''}
+            <span>${formatTime(msg.createdAt)}</span>
+            ${tickHtml}
+          </div>
         </div>
       </div>
       ${
