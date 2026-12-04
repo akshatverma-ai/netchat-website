@@ -477,12 +477,17 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
       }
 
       const hintedRecUid = String(body.recipientUid || '').trim();
+      const suppliedCallTokens = Array.isArray(body.targetTokens)
+        ? body.targetTokens.filter((t) => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512).map((t) => ({ id: null, token: t.trim() }))
+        : [];
       const [callDoc, profile, hintedTokens] = await Promise.all([
         firestoreGet(sa, `calls/${callId}`, accessToken),
         getCachedProfile(sa, callerUid, accessToken),
-        hintedRecUid && hintedRecUid !== callerUid
-          ? collectRecipientTokens(sa, hintedRecUid, accessToken)
-          : Promise.resolve(null),
+        suppliedCallTokens.length > 0
+          ? Promise.resolve(suppliedCallTokens)
+          : (hintedRecUid && hintedRecUid !== callerUid
+            ? collectRecipientTokens(sa, hintedRecUid, accessToken)
+            : Promise.resolve(null)),
       ]);
 
       if (!callDoc.exists) {
@@ -582,16 +587,23 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
     const hintedRecUid = String(body.recipientUid || '').trim();
     const hasInlinePreview = typeof body.text === 'string' && body.text.trim().length > 0;
 
-    // Fetch chat participants, sender profile, optional msgDoc, and hinted recipient tokens in ONE Promise.all batch
+    // Optional sender-supplied cached tokens (used only after callerUid is verified as chat/call participant)
+    const suppliedTokens = Array.isArray(body.targetTokens)
+      ? body.targetTokens.filter((t) => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512).map((t) => ({ id: null, token: t.trim() }))
+      : [];
+
+    // Fetch chat participants, sender profile, optional msgDoc, and recipient tokens in ONE Promise.all batch
     const [participants, senderProfile, msgDoc, hintedTokens] = await Promise.all([
       getCachedChatParticipants(sa, chatId, accessToken),
       getCachedProfile(sa, callerUid, accessToken),
       hasInlinePreview
         ? Promise.resolve(null)
         : firestoreGet(sa, `chats/${chatId}/messages/${messageId}`, accessToken),
-      hintedRecUid && hintedRecUid !== callerUid
-        ? collectRecipientTokens(sa, hintedRecUid, accessToken)
-        : Promise.resolve(null),
+      suppliedTokens.length > 0
+        ? Promise.resolve(suppliedTokens)
+        : (hintedRecUid && hintedRecUid !== callerUid
+          ? collectRecipientTokens(sa, hintedRecUid, accessToken)
+          : Promise.resolve(null)),
     ]);
 
     let recipientUids = participants.filter((uid) => uid && uid !== callerUid);
