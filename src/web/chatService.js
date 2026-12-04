@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient.js';
 import { uploadMediaFile } from './mediaService.js';
+import { notifyChatMessage } from './notifyService.js';
 
 export function getCanonicalParticipants(uidA, uidB) {
   return uidA < uidB ? [uidA, uidB] : [uidB, uidA];
@@ -159,6 +160,7 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
   }
 
   await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
+  notifyChatMessage({ chatId: effectiveChatId, messageId: msgId }).catch(() => {});
   return msgId;
 }
 
@@ -235,6 +237,7 @@ export async function sendMediaMessage({
   }
 
   await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
+  notifyChatMessage({ chatId: effectiveChatId, messageId: msgId }).catch(() => {});
   return msgId;
 }
 

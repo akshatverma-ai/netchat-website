@@ -11,6 +11,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient.js';
+import { notifyIncomingCall, notifyCallEnded } from './notifyService.js';
 
 const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -273,6 +274,8 @@ export class WebRtcCallController {
         createdAt: now,
         updatedAt: now,
       });
+
+      notifyIncomingCall({ callId }).catch(() => {});
 
       // 2. Capture local media & create PeerConnection BEFORE createOffer()
       await this.initPeerConnection(Boolean(isVideo));
@@ -544,6 +547,7 @@ export class WebRtcCallController {
         endedAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       }).catch(() => {});
+      notifyCallEnded({ callId }).catch(() => {});
     }
   }
 
@@ -560,6 +564,7 @@ export class WebRtcCallController {
         endedAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       }).catch(() => {});
+      notifyCallEnded({ callId }).catch(() => {});
     }
   }
 
