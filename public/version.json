@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.7",
-  "versionCode": 28,
+  "versionName": "1.2.8",
+  "versionCode": 29,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 22498692,
-  "sha256": "D06FAA7CF6ECFB7CC88A92085CCF776B112844D7CBB1A593259A5D14BDEA9AF1",
-  "releaseNotes": "• Official Release v1.2.7 (Build 28)\n• Production signed Release APK (R8 minified, ARM64 & ARMv7) — shrunk from 68.2 MB to 21.5 MB for 3x faster downloads & Play Protect compatibility\n• Removed REQUEST_IGNORE_BATTERY_OPTIMIZATIONS & debuggable flags\n• Fast GitHub Releases CDN delivery + HTTP Range byte-resume & 3x silent retry with live MB/s progress in OTA updater",
+  "apkSizeBytes": 22500000,
+  "sha256": "526F12D1E992F7827966468C0D3D2B12C035C7C6E9E470B8616406989E6893CE",
+  "releaseNotes": "• Official Release v1.2.8 (Build 29)\n• Branded monochrome 4-petal Netchat status bar notification icon (ic_stat_netchat) + circular avatar / 4-petal logo largeIcon on every notification\n• Faster <0.5s push dispatch with warm OkHttp ConnectionPool + /api/notify pre-warming on startup & resume\n• Smoother 60/120fps scrolling (LazyColumn contentType, remembered filters, SQLite WAL + indices, Firestore persistent cache, Coil 25% RAM / 150 MB disk cache)\n• 21.5 MB signed Production Release APK with Range-resume OTA updates",
   "isMandatory": false
 }
