@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient.js';
 import { notifyIncomingCall, notifyCallEnded } from './notifyService.js';
+import { getWebSettings } from './settingsService.js';
 
 const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -204,8 +205,13 @@ export class WebRtcCallController {
     this.isMuted = false;
     this.isVideoOff = false;
     this.callDurationSec = 0;
-    this.tonePlayer.startIncomingRing();
-    this.showBrowserCallNotification(session);
+    const settings = getWebSettings(this.uid);
+    if (settings.callRingtone !== false) {
+      this.tonePlayer.startIncomingRing();
+    }
+    if (settings.messageNotifications !== false) {
+      this.showBrowserCallNotification(session);
+    }
     this.startRingingTimeout(false);
     this.listenToCallDoc(session.callId);
     this.emit();
@@ -434,6 +440,7 @@ export class WebRtcCallController {
     if (this.state !== 'CONNECTED') {
       this.state = 'CONNECTED';
       this.startDurationTimer();
+      this.applyLowDataBitrateIfEnabled();
       if (this.session?.callId) {
         updateDoc(doc(db, 'calls', this.session.callId), {
           status: 'active',
@@ -441,6 +448,28 @@ export class WebRtcCallController {
         }).catch(() => {});
       }
       this.emit();
+    }
+  }
+
+  applyLowDataBitrateIfEnabled() {
+    if (!this.pc) return;
+    const settings = getWebSettings(this.uid);
+    if (!settings.lowDataCalls) return;
+    try {
+      for (const sender of this.pc.getSenders()) {
+        if (!sender.track) continue;
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) {
+          params.encodings = [{}];
+        }
+        const cap = sender.track.kind === 'video' ? 250_000 : 24_000;
+        params.encodings.forEach((enc) => {
+          enc.maxBitrate = cap;
+        });
+        sender.setParameters(params).catch(() => {});
+      }
+    } catch {
+      // Ignore unsupported bitrate control in older browsers
     }
   }
 

@@ -294,6 +294,35 @@ export async function resolveMediaDownloadUrl(rawMediaUrl) {
   return blobUrl;
 }
 
+export function clearMediaDownloadCache() {
+  for (const entry of signedUrlCache.values()) {
+    if (entry?.url && String(entry.url).startsWith('blob:')) {
+      try { URL.revokeObjectURL(entry.url); } catch {}
+    }
+  }
+  signedUrlCache.clear();
+}
+
+export async function uploadProfileAvatar(file) {
+  if (!file || file.size <= 0) throw new Error('Image file is empty.');
+  const compressed = await compressImageIfNeeded(file);
+  const idToken = await getFreshIdToken();
+  const res = await fetch(`${MEDIA_API_BASE_URL}/v1/media/avatar`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'image/jpeg',
+    },
+    body: compressed,
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson.error || `Avatar upload failed (HTTP ${res.status})`);
+  }
+  const data = await res.json().catch(() => ({}));
+  return normalizeMediaUrl(data.avatarUrl || '/v1/media/avatar');
+}
+
 export function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return '';
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 ** 3)).toFixed(1)} GB`;

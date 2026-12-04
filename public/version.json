@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.8",
-  "versionCode": 29,
+  "versionName": "1.2.9",
+  "versionCode": 30,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 22500000,
-  "sha256": "526F12D1E992F7827966468C0D3D2B12C035C7C6E9E470B8616406989E6893CE",
-  "releaseNotes": "• Official Release v1.2.8 (Build 29)\n• Branded monochrome 4-petal Netchat status bar notification icon (ic_stat_netchat) + circular avatar / 4-petal logo largeIcon on every notification\n• Faster <0.5s push dispatch with warm OkHttp ConnectionPool + /api/notify pre-warming on startup & resume\n• Smoother 60/120fps scrolling (LazyColumn contentType, remembered filters, SQLite WAL + indices, Firestore persistent cache, Coil 25% RAM / 150 MB disk cache)\n• 21.5 MB signed Production Release APK with Range-resume OTA updates",
+  "apkSizeBytes": 23181095,
+  "sha256": "CC6C61EE195F1F7341BF40B1D0987B00E1EC331B6D3FA299E423A5D9275AA8A0",
+  "releaseNotes": "• Official Release v1.2.9 (Build 30)\n• Full WhatsApp-style Settings & Profile Hub with inline Name, About, & Photo editing\n• Account & Privacy: Last Seen, Photo Visibility, Read Receipts, Blocked Contacts + Unblock, and Biometric App Lock\n• Chats: Live Pastel/Lavender/Mint/Dark Glass Themes, Font Size scaling, Enter Key Sends, Gallery Media Visibility, JSON/TXT Chat Export, and Clear Chats\n• Notifications & Calls: Conversation Tones, Custom Vibrate, Heads-Up Popup toggle, Ringtone Picker, Low Data Calls, and Notification Troubleshooter\n• Storage Manager: Live device usage breakdown, Cache Cleaner, and Mobile/Wi-Fi Media Auto-Download rules",
   "isMandatory": false
 }

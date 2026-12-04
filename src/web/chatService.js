@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -15,6 +16,7 @@ import {
 import { auth, db } from './firebaseClient.js';
 import { uploadMediaFile } from './mediaService.js';
 import { notifyChatMessage } from './notifyService.js';
+import { getWebSettings } from './settingsService.js';
 
 export function getCanonicalParticipants(uidA, uidB) {
   return uidA < uidB ? [uidA, uidB] : [uidB, uidA];
@@ -283,18 +285,49 @@ export async function deleteMessageForEveryone(chatId, msgId) {
   });
 }
 
+export async function blockPeerUser(uid, blockedUid, blockedEmail = '') {
+  if (!uid || !blockedUid || uid === blockedUid) return;
+  await setDoc(doc(db, 'users', uid, 'blocked', blockedUid), {
+    ownerUid: uid,
+    blockedUid,
+    blockedEmail: String(blockedEmail || '').slice(0, 128),
+    createdAt: Timestamp.now(),
+  });
+}
+
+export async function unblockPeerUser(uid, blockedUid) {
+  if (!uid || !blockedUid) return;
+  await deleteDoc(doc(db, 'users', uid, 'blocked', blockedUid));
+}
+
+export async function listBlockedPeerUsers(uid) {
+  if (!uid) return [];
+  const snap = await getDocs(collection(db, 'users', uid, 'blocked'));
+  const list = [];
+  snap.forEach((d) => {
+    const data = d.data() || {};
+    list.push({
+      uid: data.blockedUid || d.id,
+      email: data.blockedEmail || '',
+    });
+  });
+  return list;
+}
+
 export async function markChatMessagesRead(chatId, messages, currentUid) {
   if (!chatId || !currentUid || !Array.isArray(messages)) return;
+  const allowReadReceipts = getWebSettings(currentUid).readReceipts !== false;
   const unread = messages.filter(
     (m) => m.senderId !== currentUid && m.recipientId === currentUid && !(m.readBy || []).includes(currentUid)
   );
   for (const m of unread) {
     try {
-      await updateDoc(doc(db, 'chats', chatId, 'messages', m.id), {
+      const ack = {
         deliveredTo: arrayUnion(currentUid),
-        readBy: arrayUnion(currentUid),
         updatedAt: Timestamp.now(),
-      });
+      };
+      if (allowReadReceipts) ack.readBy = arrayUnion(currentUid);
+      await updateDoc(doc(db, 'chats', chatId, 'messages', m.id), ack);
     } catch {
       // Ignore individual ack failures
     }
@@ -348,6 +381,8 @@ export class NetchatWebStore {
     this.chatsMap = new Map(); // chatId -> chat doc
     this.messagesMap = new Map(); // chatId -> array of messages
     this.profilesMap = new Map(); // peerUid -> public_profile
+    this.blockedUids = new Set(); // blocked peer UIDs
+    this.clearedAtMs = Number(localStorage.getItem(`nc_cleared_at_${uid}`) || 0);
     this.activeChatId = null;
 
     this.unsubscribers = [];
@@ -356,6 +391,22 @@ export class NetchatWebStore {
   }
 
   start() {
+    // 0. Blocked peers at /users/{uid}/blocked
+    const unsubBlocked = onSnapshot(
+      collection(db, 'users', this.uid, 'blocked'),
+      (snap) => {
+        const nextBlocked = new Set();
+        snap.forEach((d) => {
+          const data = d.data() || {};
+          nextBlocked.add(data.blockedUid || d.id);
+        });
+        this.blockedUids = nextBlocked;
+        this.emit();
+      },
+      () => {}
+    );
+    this.unsubscribers.push(unsubBlocked);
+
     // 1. Saved contacts at /users/{uid}/contacts
     const unsubContacts = onSnapshot(
       collection(db, 'users', this.uid, 'contacts'),
@@ -471,6 +522,9 @@ export class NetchatWebStore {
             resolvedMediaUrl = `https://netchatx.vercel.app${resolvedMediaUrl}`;
           }
 
+          if (this.blockedUids.has(senderId) && senderId !== this.uid) return;
+          if (this.clearedAtMs > 0 && createdAt <= this.clearedAtMs) return;
+
           list.push({
             id: data.id || d.id,
             chatId,
@@ -494,9 +548,10 @@ export class NetchatWebStore {
 
           // Acknowledge delivery & read receipts when appropriate
           if (senderId !== this.uid && recipientId === this.uid) {
+            const allowReadReceipts = getWebSettings(this.uid).readReceipts !== false;
             const needsDelivery = !deliveredTo.includes(this.uid);
             const isViewing = this.activeChatId === chatId && document.visibilityState === 'visible';
-            const needsRead = isViewing && !readBy.includes(this.uid);
+            const needsRead = allowReadReceipts && isViewing && !readBy.includes(this.uid);
             if (needsDelivery || needsRead) {
               const ack = {
                 deliveredTo: arrayUnion(this.uid),

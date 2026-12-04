@@ -9,6 +9,7 @@ import {
   signInWithPhoneNumber,
   signOut,
   onAuthStateChanged,
+  updateProfile,
 } from 'firebase/auth';
 import {
   initializeFirestore,
@@ -224,16 +225,48 @@ export async function syncCurrentUserRegistration(user) {
   }
 }
 
-export async function updatePresence(isOnline) {
+export async function updatePresence(isOnline, visibility = null) {
   const user = auth.currentUser;
   if (!user) return;
+  let effectiveVisibility = visibility;
+  if (!effectiveVisibility) {
+    try {
+      const raw = localStorage.getItem(`nc_settings_v1_${user.uid}`);
+      effectiveVisibility = raw ? JSON.parse(raw)?.lastSeenVisibility : 'Everyone';
+    } catch {
+      effectiveVisibility = 'Everyone';
+    }
+  }
+  const publishOnline = effectiveVisibility === 'Nobody' ? false : Boolean(isOnline);
   try {
     await updateDoc(doc(db, 'public_profiles', user.uid), {
-      isOnline: Boolean(isOnline),
+      isOnline: publishOnline,
       lastSeen: Timestamp.now(),
     });
   } catch {
     // Profile may not exist yet
+  }
+}
+
+export async function applyPrivacyVisibility({ lastSeenVisibility, profilePhotoVisibility, ownPhotoUrl }) {
+  const user = auth.currentUser;
+  if (!user) return;
+  const now = Timestamp.now();
+  const updates = { lastSeen: now };
+  if (lastSeenVisibility === 'Nobody') {
+    updates.isOnline = false;
+  } else if (lastSeenVisibility) {
+    updates.isOnline = true;
+  }
+  if (profilePhotoVisibility === 'Nobody') {
+    updates.photoURL = '';
+  } else if (profilePhotoVisibility) {
+    updates.photoURL = String(ownPhotoUrl ?? user.photoURL ?? '').slice(0, 2048);
+  }
+  try {
+    await updateDoc(doc(db, 'public_profiles', user.uid), updates);
+  } catch {
+    // ignore if missing
   }
 }
 
@@ -276,6 +309,8 @@ export async function updateCurrentUserProfile(displayName, statusMessage) {
     // ignore if missing
   }
 
+  await updateProfile(user, { displayName: cleanName }).catch(() => {});
+
   if (user.email && user.emailVerified) {
     try {
       await updateDoc(doc(db, 'email_lookup', user.email.trim().toLowerCase()), {
@@ -287,4 +322,34 @@ export async function updateCurrentUserProfile(displayName, statusMessage) {
     }
   }
   return { displayName: cleanName, statusMessage: cleanStatus || 'Offline mesh ready' };
+}
+
+export async function updateCurrentUserPhoto(photoUrl, hidePublicPhoto = false) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('User is not authenticated.');
+  const safeUrl = String(photoUrl || '').trim().slice(0, 2048);
+  const now = Timestamp.now();
+
+  await updateProfile(user, { photoURL: safeUrl || null }).catch(() => {});
+  await updateDoc(doc(db, 'users', user.uid), {
+    photoURL: safeUrl,
+    updatedAt: now,
+  });
+
+  try {
+    await updateDoc(doc(db, 'public_profiles', user.uid), {
+      photoURL: hidePublicPhoto ? '' : safeUrl,
+      lastSeen: now,
+    });
+  } catch {}
+
+  if (user.email && user.emailVerified) {
+    try {
+      await updateDoc(doc(db, 'email_lookup', user.email.trim().toLowerCase()), {
+        photoURL: hidePublicPhoto ? '' : safeUrl,
+        updatedAt: now,
+      });
+    } catch {}
+  }
+  return safeUrl;
 }

@@ -1755,3 +1755,96 @@ a {
     max-width: 86%;
   }
 }
+
+/* ============ SETTINGS & LIVE THEMES / FONT SIZES ============ */
+html[data-nc-theme="lavender"] {
+  --nc-bg-gradient: linear-gradient(135deg, #E9D5FF 0%, #DDD6FE 45%, #F3E8FF 100%);
+}
+html[data-nc-theme="mint"] {
+  --nc-bg-gradient: linear-gradient(135deg, #D1FAE5 0%, #E0F2FE 55%, #ECFDF5 100%);
+}
+html[data-nc-theme="dark"] {
+  --nc-bg-gradient: linear-gradient(135deg, #0F172A 0%, #1E1B4B 55%, #0F172A 100%);
+  --nc-glass-sidebar: rgba(15, 23, 42, 0.72);
+  --nc-glass-white: rgba(30, 41, 59, 0.76);
+  --nc-glass-card: rgba(30, 41, 59, 0.84);
+  --nc-glass-high: rgba(15, 23, 42, 0.92);
+  --nc-glass-border: rgba(148, 163, 184, 0.24);
+  --nc-text: #F8FAFC;
+  --nc-text-dim: #CBD5E1;
+  --nc-text-muted: #94A3B8;
+}
+html[data-nc-font="small"] .nc-msg-bubble { font-size: 13px; }
+html[data-nc-font="large"] .nc-msg-bubble { font-size: 16.5px; }
+
+.nc-settings-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+}
+.nc-settings-group {
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+}
+.nc-settings-sec-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--nc-text-muted);
+  padding: 6px 16px 4px;
+}
+.nc-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: transparent;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  width: 100%;
+  font-family: inherit;
+}
+.nc-settings-row:first-of-type {
+  border-top: none;
+}
+.nc-settings-row-btn {
+  cursor: pointer;
+}
+.nc-settings-row-btn:hover {
+  background: rgba(139, 92, 246, 0.06);
+}
+.nc-settings-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--nc-text);
+}
+.nc-settings-row-sub {
+  font-size: 11.5px;
+  color: var(--nc-text-dim);
+  margin-top: 1px;
+}
+.nc-settings-select {
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--nc-glass-border);
+  background: var(--nc-glass-high);
+  color: var(--nc-text);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px;
+  outline: none;
+  cursor: pointer;
+}
+.nc-settings-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--nc-purple);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}

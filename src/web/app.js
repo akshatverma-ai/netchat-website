@@ -27,6 +27,8 @@ import {
   formatFileSize,
 } from './mediaService.js';
 import { WebRtcCallController } from './webrtcCallService.js';
+import { getWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
+import { renderFullSettingsTab } from './settingsPanel.js';
 
 const rootEl = document.getElementById('netchatWebRoot');
 const mediaPickerInput = document.getElementById('mediaPickerInput');
@@ -924,133 +926,43 @@ function renderOutboxTabScreen(host) {
   document.getElementById('outboxBackBtn')?.addEventListener('click', () => switchTab('chats'));
 }
 
-/* ---- Tab 6: ProfileScreen.kt ---- */
+/* ---- Tab 6: Full WhatsApp-Style Settings & Profile ---- */
 function renderProfileTabScreen(host) {
-  const email = currentUser?.email || '';
-  const fallbackName = email ? email.split('@')[0].replace(/^\w/, (c) => c.toUpperCase()) : 'Netchat Node';
-  const displayName = userDocProfile?.displayName || currentUser?.displayName || fallbackName;
-  const handle = userDocProfile?.handle || (email ? `@${email.split('@')[0]}` : '@node');
-  const statusMsg = userDocProfile?.statusMessage || 'Offline mesh ready';
-  const fingerprint = userDocProfile?.identityFingerprint || `fp_${currentUser?.uid?.slice(0, 16) || 'node'}`;
-  const avatarContent = currentUser?.photoURL
-    ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="${escapeHtml(displayName)}">`
-    : escapeHtml((displayName[0] || 'N').toUpperCase());
-
-  host.innerHTML = `
-    <div class="nc-screen-stack">
-      <div class="nc-screen-header">
-        <div class="nc-screen-header-left">
-          <button type="button" id="profileBackBtn" class="nc-header-icon-btn" title="Back">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
-            </svg>
-          </button>
-          <h2>Profile &amp; Node Info</h2>
-        </div>
-        <button type="button" id="profileHeaderEditBtn" class="nc-header-icon-btn" style="color:var(--nc-purple);" title="Edit Profile">
-          <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="nc-scroll-body" style="padding-bottom:24px;">
-        <div style="text-align:center;">
-          <div class="nc-profile-avatar-wrap">
-            <div class="nc-profile-avatar">${avatarContent}</div>
-            <div class="nc-profile-cam-badge">
-              <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
-              </svg>
-            </div>
-          </div>
-          <div style="font-size:21px; font-weight:700; color:var(--nc-text);">${escapeHtml(displayName)}</div>
-          <div style="font-size:13.5px; color:var(--nc-purple); font-weight:500;">${escapeHtml(handle)}</div>
-        </div>
-
-        <div class="nc-glass-card">
-          <div class="nc-telemetry-grid">
-            <div>
-              <div class="nc-telemetry-val">0</div>
-              <div class="nc-telemetry-lbl">Packets Relayed</div>
-              <div class="nc-telemetry-unit">envelopes</div>
-            </div>
-            <div>
-              <div class="nc-telemetry-val">0 KB</div>
-              <div class="nc-telemetry-lbl">Mesh Bandwidth</div>
-              <div class="nc-telemetry-unit">contributed</div>
-            </div>
-            <div>
-              <div class="nc-telemetry-val" style="color:${appState.isBridgeActive ? 'var(--nc-green)' : 'var(--nc-text-dim)'};">${appState.isBridgeActive ? 'ACTIVE' : 'OFF'}</div>
-              <div class="nc-telemetry-lbl">Bridge Mode</div>
-              <div class="nc-telemetry-unit">gateway</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="nc-glass-card">
-          <div class="nc-field-label">STATUS MESSAGE</div>
-          <div style="font-size:13.5px; color:var(--nc-text);">${escapeHtml(statusMsg)}</div>
-
-          <div class="nc-field-divider"></div>
-
-          <div class="nc-field-label">NODE IDENTITY FINGERPRINT</div>
-          <div style="font-family:var(--nc-mono); font-size:12px; color:var(--nc-purple); word-break:break-all;">${escapeHtml(fingerprint)}</div>
-
-          <div class="nc-field-divider"></div>
-
-          <div class="nc-field-label">ENCRYPTION SUITE</div>
-          <div style="font-size:12.5px; color:var(--nc-text-dim);">X25519 + AES-256-GCM</div>
-
-          ${
-            email
-              ? `
-          <div class="nc-field-divider"></div>
-          <div class="nc-field-label">VERIFIED GMAIL IDENTITY</div>
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:2px;">
-            <span style="font-size:13.5px; font-weight:600; color:var(--nc-text);">${escapeHtml(email)}</span>
-            ${currentUser.emailVerified ? '<span class="nc-verified-pill">✓ Verified</span>' : ''}
-          </div>
-          <div class="nc-field-label" style="margin-top:10px;">ACCOUNT UID</div>
-          <div style="font-family:var(--nc-mono); font-size:11px; color:var(--nc-text-dim); word-break:break-all;">${escapeHtml(currentUser.uid)}</div>
-          `
-              : ''
-          }
-        </div>
-
-        <button type="button" id="profileEditBtn" class="nc-btn-primary" style="width:100%;">
-          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-          </svg>
-          <span>Edit Display Name &amp; Status</span>
-        </button>
-
-        <button type="button" id="profileLogoutBtn" class="nc-btn-logout">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-          <span>Log Out</span>
-        </button>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('profileBackBtn')?.addEventListener('click', () => switchTab('chats'));
-  document.getElementById('profileHeaderEditBtn')?.addEventListener('click', () => openEditProfileModal(displayName, statusMsg));
-  document.getElementById('profileEditBtn')?.addEventListener('click', () => openEditProfileModal(displayName, statusMsg));
-  document.getElementById('profileLogoutBtn')?.addEventListener('click', () => {
-    openAppModal(`
-      <h3>Log Out of Netchat?</h3>
-      <p>Are you sure you want to log out? You will need to sign in with your Google account again.</p>
-      <div style="display:flex; justify-content:flex-end; gap:10px;">
-        <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
-        <button type="button" id="confirmLogoutBtn" class="nc-btn-primary" style="height:38px; background:#EF4444; box-shadow:none;">Log Out</button>
-      </div>
-    `);
-    document.getElementById('confirmLogoutBtn')?.addEventListener('click', async () => {
-      closeAppModal();
+  renderFullSettingsTab(host, {
+    currentUser,
+    userDocProfile,
+    appState,
+    resolvedMediaUrls,
+    store,
+    openAppModal,
+    closeAppModal,
+    showToast,
+    switchTab,
+    onProfileUpdated: (updated) => {
+      userDocProfile = { ...(userDocProfile || {}), ...updated };
+      if (updated.photoURL && currentUser) {
+        const railBox = document.getElementById('railAvatarBox');
+        if (railBox) {
+          railBox.innerHTML = `<img src="${escapeHtml(updated.photoURL)}" alt="Profile">`;
+        }
+      }
+    },
+    onClearAllChats: () => {
+      if (!currentUser) return;
+      const nowMs = Date.now();
+      localStorage.setItem(`nc_cleared_at_${currentUser.uid}`, String(nowMs));
+      if (store) {
+        store.clearedAtMs = nowMs;
+        store.messagesMap.clear();
+        store.emit();
+      }
+      appState.messages = [];
+      renderActiveChatShell();
+      showToast('All local chats cleared');
+    },
+    onSignOut: async () => {
       await signOutUser();
-    });
+    },
   });
 }
 
@@ -1287,6 +1199,9 @@ function bindWorkspaceEvents() {
         text,
         replyTo,
       });
+      if (getWebSettings(currentUser?.uid).conversationTones !== false) {
+        playConversationTone(true);
+      }
     } catch (err) {
       showToast(err?.message || 'Failed to send message');
       inputEl.value = text;
@@ -1295,7 +1210,8 @@ function bindWorkspaceEvents() {
 
   document.getElementById('sendMsgBtn')?.addEventListener('click', sendText);
   inputEl?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    const enterSends = getWebSettings(currentUser?.uid).enterKeySends !== false;
+    if (enterSends && e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendText();
     }
@@ -2040,6 +1956,32 @@ window.addEventListener('beforeunload', () => {
     await syncCurrentUserRegistration(user);
     userDocProfile = await getCurrentUserProfile();
     loadUserLocalState(user.uid);
+    const loadedSettings = getWebSettings(user.uid);
+    applyThemeAndFont(loadedSettings);
+
+    if (loadedSettings.appLockPin) {
+      const unlockScreen = () => {
+        openAppModal(`
+          <h3>Unlock Netchat</h3>
+          <p>Enter your 4-digit App Lock PIN to continue.</p>
+          <input type="password" id="unlockPinInput" class="nc-modal-input" maxlength="6" inputmode="numeric" placeholder="PIN">
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" id="unlockConfirmBtn" class="nc-btn-primary" style="height:40px;">Unlock</button>
+          </div>
+        `);
+        document.getElementById('closeAppModalBtn')?.remove();
+        document.getElementById('unlockConfirmBtn')?.addEventListener('click', () => {
+          const val = document.getElementById('unlockPinInput')?.value?.trim();
+          if (val === loadedSettings.appLockPin) {
+            closeAppModal();
+            showToast('Unlocked');
+          } else {
+            showToast('Incorrect PIN');
+          }
+        });
+      };
+      setTimeout(unlockScreen, 250);
+    }
 
     callController = new WebRtcCallController(user.uid, renderCallOverlay);
     callController.startListeningForIncomingCalls();
