@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.6",
-  "versionCode": 27,
+  "versionName": "1.2.7",
+  "versionCode": 28,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68227490,
-  "sha256": "9B5DDED2EE133B97C948AA9CD752A847C9D0464CD8B4B148B23207BF1DE50A9C",
-  "releaseNotes": "• Official Release v1.2.6 (Build 27)\n• Instant (<1s) parallel FCM push delivery via warm cached /api/notify (directBootOk, priority high, ttl 0s)\n• WhatsApp-style heads-up notification banners (netchat_messages_heads_up) with NotificationCompat.MessagingStyle, circular sender avatar, inline Reply box, and Mark as Read button\n• Includes upgraded one-tap OTA auto-update & Vercel/Cloudflare KV media proxy",
+  "apkSizeBytes": 22498692,
+  "sha256": "D06FAA7CF6ECFB7CC88A92085CCF776B112844D7CBB1A593259A5D14BDEA9AF1",
+  "releaseNotes": "• Official Release v1.2.7 (Build 28)\n• Production signed Release APK (R8 minified, ARM64 & ARMv7) — shrunk from 68.2 MB to 21.5 MB for 3x faster downloads & Play Protect compatibility\n• Removed REQUEST_IGNORE_BATTERY_OPTIMIZATIONS & debuggable flags\n• Fast GitHub Releases CDN delivery + HTTP Range byte-resume & 3x silent retry with live MB/s progress in OTA updater",
   "isMandatory": false
 }

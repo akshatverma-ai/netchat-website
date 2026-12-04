@@ -2,15 +2,15 @@ export const appConfig = {
   appName: "Netchat",
   tagline: "Messaging beyond ordinary connectivity.",
   subtitle: "Decentralized Peer-to-Peer & Mesh Messenger for Android",
-  version: "1.2.6",
-  versionCode: 27,
+  version: "1.2.7",
+  versionCode: 28,
   releaseDate: "December 4, 2026",
-  apkSizeFormatted: "65.1 MB",
-  apkSizeBytes: 68227490,
+  apkSizeFormatted: "21.5 MB",
+  apkSizeBytes: 22498692,
   minAndroid: "Android 8.0+ (API 26)",
   targetAndroid: "Android 15 (API 35)",
   packageName: "com.netchat.app",
-  architecture: "Universal (arm64-v8a, armeabi-v7a, x86_64)",
+  architecture: "ARM64 & ARMv7 (arm64-v8a, armeabi-v7a)",
 
   download: {
     // Configurable official release download
