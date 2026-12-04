@@ -1,9 +1,31 @@
 import { getFreshIdToken } from './firebaseClient.js';
 
-export const MEDIA_API_BASE_URL = 'https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media';
-export const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
+export const MEDIA_API_BASE_URL = 'https://netchatx.vercel.app/api/netchat-media';
+export const VERCEL_ORIGIN = 'https://netchatx.vercel.app';
+export const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const LEGACY_SUPABASE_MEDIA_PREFIX = 'https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media';
 
 const signedUrlCache = new Map();
+
+export function normalizeMediaUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return rawUrl || null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith(LEGACY_SUPABASE_MEDIA_PREFIX)) {
+    const tail = trimmed.slice(LEGACY_SUPABASE_MEDIA_PREFIX.length);
+    return normalizeMediaUrl(tail || '/v1/media');
+  }
+  if (trimmed.startsWith('/v1/media/')) {
+    return `${VERCEL_ORIGIN}/api/media/${trimmed.slice('/v1/media/'.length)}`;
+  }
+  if (trimmed.startsWith('/api/media/') || trimmed.startsWith('/api/netchat-media/')) {
+    return `${VERCEL_ORIGIN}${trimmed}`;
+  }
+  if (trimmed.startsWith('/')) {
+    return `${MEDIA_API_BASE_URL}${trimmed}`;
+  }
+  return trimmed;
+}
 
 export function detectMediaType(file) {
   const mime = (file?.type || '').toLowerCase();
@@ -160,13 +182,13 @@ function putFileWithProgress(url, file, mimeType, onProgress) {
  */
 export async function uploadMediaFile({ chatId, messageId, mediaType, file, onProgress }) {
   if (!file || file.size <= 0) throw new Error('File is empty.');
-  if (file.size > MAX_MEDIA_BYTES) throw new Error('File exceeds the 50 MB limit.');
+  if (file.size > MAX_MEDIA_BYTES) throw new Error('File exceeds the 25 MB limit.');
 
   const idToken = await getFreshIdToken();
   const mimeType = normalizeUploadMime(file, mediaType);
   const cleanFileName = (file.name || `${mediaType.toLowerCase()}_${Date.now()}`).slice(0, 100);
 
-  // Step 1: Signed upload URL (Supabase Storage Free)
+  // Step 1: Signed upload URL via Vercel Proxy -> Cloudflare KV
   const signRes = await fetch(`${MEDIA_API_BASE_URL}/v1/media/upload-url`, {
     method: 'POST',
     headers: {
@@ -177,7 +199,6 @@ export async function uploadMediaFile({ chatId, messageId, mediaType, file, onPr
       chatId,
       messageId,
       mediaType,
-      // Omit extension in object key so GET /v1/media/{chatId}/{messageId} matches exact Supabase objectPath
       fileName: messageId,
       fileSizeBytes: file.size,
       mimeType,
@@ -187,7 +208,7 @@ export async function uploadMediaFile({ chatId, messageId, mediaType, file, onPr
   if (signRes.ok) {
     const json = await signRes.json();
     const relPath = json.mediaUrl || `/v1/media/${chatId}/${messageId}`;
-    const canonicalMediaUrl = relPath.startsWith('http') ? relPath : `${MEDIA_API_BASE_URL}${relPath}`;
+    const canonicalMediaUrl = normalizeMediaUrl(relPath);
     if (json.uploadUrl) {
       await putFileWithProgress(json.uploadUrl, file, mimeType, onProgress);
       return {
@@ -221,7 +242,7 @@ export async function uploadMediaFile({ chatId, messageId, mediaType, file, onPr
   const directJson = await directRes.json();
   const relPath = directJson.mediaUrl || `/v1/media/${chatId}/${messageId}`;
   return {
-    mediaUrl: relPath.startsWith('http') ? relPath : `${MEDIA_API_BASE_URL}${relPath}`,
+    mediaUrl: normalizeMediaUrl(relPath),
     mimeType,
     fileName: cleanFileName,
     fileSizeBytes: file.size,
@@ -229,20 +250,20 @@ export async function uploadMediaFile({ chatId, messageId, mediaType, file, onPr
 }
 
 /**
- * Resolves an authenticated signed download URL from Netchat's Media Edge Function.
+ * Resolves an authenticated signed download URL from Netchat's Media Proxy.
  */
 export async function resolveMediaDownloadUrl(rawMediaUrl) {
   if (!rawMediaUrl) return null;
-  if (!rawMediaUrl.includes('/v1/media/') && !rawMediaUrl.includes('/api/media/') && !rawMediaUrl.startsWith('/')) {
-    return rawMediaUrl;
+  const fullUrl = normalizeMediaUrl(rawMediaUrl);
+  if (!fullUrl.includes('/v1/media/') && !fullUrl.includes('/api/media/') && !rawMediaUrl.startsWith('/')) {
+    return fullUrl;
   }
 
-  const cached = signedUrlCache.get(rawMediaUrl);
+  const cached = signedUrlCache.get(fullUrl);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.url;
   }
 
-  const fullUrl = rawMediaUrl.startsWith('/') ? `${MEDIA_API_BASE_URL}${rawMediaUrl}` : rawMediaUrl;
   const idToken = await getFreshIdToken();
 
   const res = await fetch(fullUrl, {
@@ -262,14 +283,14 @@ export async function resolveMediaDownloadUrl(rawMediaUrl) {
     const data = await res.json();
     const resolved = data.downloadUrl || data.url;
     if (resolved) {
-      signedUrlCache.set(rawMediaUrl, { url: resolved, expiresAt: Date.now() + 45 * 60 * 1000 });
+      signedUrlCache.set(fullUrl, { url: resolved, expiresAt: Date.now() + 45 * 60 * 1000 });
       return resolved;
     }
   }
 
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
-  signedUrlCache.set(rawMediaUrl, { url: blobUrl, expiresAt: Date.now() + 45 * 60 * 1000 });
+  signedUrlCache.set(fullUrl, { url: blobUrl, expiresAt: Date.now() + 45 * 60 * 1000 });
   return blobUrl;
 }
 

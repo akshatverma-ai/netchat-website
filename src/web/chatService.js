@@ -436,9 +436,17 @@ export class NetchatWebStore {
             data.url ||
             data.attachmentUrl ||
             null;
-          const resolvedMediaUrl = rawMediaUrl && rawMediaUrl.startsWith('/v1/media/')
-            ? `https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media${rawMediaUrl}`
-            : rawMediaUrl;
+          let resolvedMediaUrl = rawMediaUrl;
+          if (resolvedMediaUrl && resolvedMediaUrl.startsWith('https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media')) {
+            resolvedMediaUrl = resolvedMediaUrl.replace(
+              'https://wkxfjnpgzyujuwcjnmsv.supabase.co/functions/v1/netchat-media',
+              'https://netchatx.vercel.app/api/netchat-media'
+            );
+          } else if (resolvedMediaUrl && resolvedMediaUrl.startsWith('/v1/media/')) {
+            resolvedMediaUrl = `https://netchatx.vercel.app/api/media/${resolvedMediaUrl.slice('/v1/media/'.length)}`;
+          } else if (resolvedMediaUrl && (resolvedMediaUrl.startsWith('/api/media/') || resolvedMediaUrl.startsWith('/api/netchat-media/'))) {
+            resolvedMediaUrl = `https://netchatx.vercel.app${resolvedMediaUrl}`;
+          }
 
           list.push({
             id: data.id || d.id,

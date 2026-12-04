@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.3",
-  "versionCode": 24,
+  "versionName": "1.2.4",
+  "versionCode": 25,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-03",
+  "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68503206,
-  "sha256": "967246722D17F785D8938A55CF6E4993A4FD58D301F8D044B833F8B0C1A27C2C",
-  "releaseNotes": "• Official Release v1.2.3 (Build 24)\n• Fixed photo & video uploads and downloads across Android & Web/Desktop (authenticated Coil/OkHttp media loading, exact Supabase object key alignment, video frame previews & ExoPlayer signed URL playback)\n• Fixed incoming ringtone and vibration continuing after answering a voice or video call\n• Switched CallService foreground updates to a silent ongoing-call channel & dismissed ringing alerts on answer\n• Reliable in-app OTA update preserving local SQLite chats and Google sessions",
+  "apkSizeBytes": 68210997,
+  "sha256": "AC50EB4C685E9E0DDB67D5410EC6A72E191FA0923AC25F2495D260BEC4BAD3E4",
+  "releaseNotes": "• Official Release v1.2.4 (Build 25)\n• Fixed photo, video, voice & avatar upload/download DNS errors (switched media backend to https://netchatx.vercel.app/api/netchat-media backed by active Cloudflare KV storage)\n• Added OkHttp DNS-over-HTTPS (Cloudflare 1.1.1.1 / Google 8.8.8.8) automatic fallback in Netchat Android media client & Coil image loader\n• Automatic rewrite of legacy paused Supabase media URLs so existing chats load seamlessly\n• Reliable in-app OTA update preserving local SQLite chats and Google sessions",
   "isMandatory": false
 }

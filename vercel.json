@@ -10,6 +10,14 @@
   ],
   "rewrites": [
     {
+      "source": "/api/netchat-media/(.*)",
+      "destination": "/api/netchat-media?__path=$1"
+    },
+    {
+      "source": "/api/media/(.*)",
+      "destination": "/api/media?__path=$1"
+    },
+    {
       "source": "/app",
       "destination": "/app.html"
     },
