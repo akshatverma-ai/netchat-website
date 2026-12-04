@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.5",
-  "versionCode": 26,
+  "versionName": "1.2.6",
+  "versionCode": 27,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68227434,
-  "sha256": "029E4E96620DB29B31FA49C320FD253A763A44AF56149806154DB2CD6FC48A86",
-  "releaseNotes": "• Official Release v1.2.5 (Build 26)\n• Upgraded in-app OTA auto-update: cache-busted manifest check on launch & resume via OkHttp + DoH, live 0%→100% progress download to ExternalDownloads, size/SHA-256 verification & immediate one-tap Android PackageInstaller launch\n• Full FCM HTTP v1 background push relay active (/api/notify via Cloudflare Workers) for messages & lockscreen incoming calls\n• Includes Vercel/Cloudflare KV media proxy (/api/netchat-media) & Outbox auto-retry",
+  "apkSizeBytes": 68227490,
+  "sha256": "9B5DDED2EE133B97C948AA9CD752A847C9D0464CD8B4B148B23207BF1DE50A9C",
+  "releaseNotes": "• Official Release v1.2.6 (Build 27)\n• Instant (<1s) parallel FCM push delivery via warm cached /api/notify (directBootOk, priority high, ttl 0s)\n• WhatsApp-style heads-up notification banners (netchat_messages_heads_up) with NotificationCompat.MessagingStyle, circular sender avatar, inline Reply box, and Mark as Read button\n• Includes upgraded one-tap OTA auto-update & Vercel/Cloudflare KV media proxy",
   "isMandatory": false
 }
