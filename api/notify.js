@@ -14,6 +14,15 @@ const CORS_HEADERS = {
 let jwkCache = { keys: {}, expiresAt: 0 };
 let oauthCache = { token: null, expiresAt: 0 };
 
+// Warm serverless caches minimize sequential Firestore reads (<150ms notify latency)
+const recipientTokensCache = new Map(); // uid -> { entries, expiresAt }
+const profileCache = new Map();         // uid -> { displayName, photoURL, expiresAt }
+const chatParticipantsCache = new Map(); // chatId -> { participants, expiresAt }
+
+const TOKEN_CACHE_TTL_MS = 60_000;
+const PROFILE_CACHE_TTL_MS = 5 * 60_000;
+const CHAT_CACHE_TTL_MS = 5 * 60_000;
+
 function setCors(res) {
   for (const [k, v] of Object.entries(CORS_HEADERS)) {
     res.setHeader(k, v);
@@ -119,7 +128,7 @@ async function verifyFirebaseIdToken(idToken, expectedProjectId) {
   const ok = verifier.verify(publicKey, base64UrlDecode(sB64));
   if (!ok) return { valid: false, error: 'Invalid token signature' };
 
-  return { valid: true, uid, email: payload.email || '', name: payload.name || '' };
+  return { valid: true, uid, email: payload.email || '', name: payload.name || '', picture: payload.picture || '' };
 }
 
 async function getGoogleAccessToken(sa) {
@@ -187,8 +196,8 @@ function parseFirestoreFields(fields) {
   return out;
 }
 
-async function firestoreGet(sa, docPath) {
-  const token = await getGoogleAccessToken(sa);
+async function firestoreGet(sa, docPath, accessToken = null) {
+  const token = accessToken || (await getGoogleAccessToken(sa));
   const url = `https://firestore.googleapis.com/v1/projects/${sa.projectId}/databases/(default)/documents/${docPath}`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 404) return { exists: false, data: null };
@@ -197,8 +206,8 @@ async function firestoreGet(sa, docPath) {
   return { exists: true, data: parseFirestoreFields(json.fields || {}) };
 }
 
-async function firestoreList(sa, colPath) {
-  const token = await getGoogleAccessToken(sa);
+async function firestoreList(sa, colPath, accessToken = null) {
+  const token = accessToken || (await getGoogleAccessToken(sa));
   const url = `https://firestore.googleapis.com/v1/projects/${sa.projectId}/databases/(default)/documents/${colPath}?pageSize=100`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 404) return [];
@@ -210,32 +219,75 @@ async function firestoreList(sa, colPath) {
   }));
 }
 
-async function firestoreDelete(sa, docPath) {
-  const token = await getGoogleAccessToken(sa);
+async function firestoreDelete(sa, docPath, accessToken = null) {
+  const token = accessToken || (await getGoogleAccessToken(sa));
   const url = `https://firestore.googleapis.com/v1/projects/${sa.projectId}/databases/(default)/documents/${docPath}`;
   await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
 }
 
-async function collectRecipientTokens(sa, uid) {
-  const tokenDocs = await firestoreList(sa, `users/${uid}/fcm_tokens`);
+async function collectRecipientTokens(sa, uid, accessToken = null) {
+  const cached = recipientTokensCache.get(uid);
+  if (cached && cached.expiresAt > Date.now() && cached.entries.length > 0) {
+    return cached.entries;
+  }
+
+  const token = accessToken || (await getGoogleAccessToken(sa));
+  const [tokenDocs, userDoc] = await Promise.all([
+    firestoreList(sa, `users/${uid}/fcm_tokens`, token),
+    firestoreGet(sa, `users/${uid}`, token).catch(() => ({ exists: false, data: null })),
+  ]);
+
   const entries = tokenDocs
     .filter((d) => d.data?.token)
     .map((d) => ({ id: d.id, token: String(d.data.token) }));
 
-  // Also check top-level /users/{uid}.fcmToken fallback if present
-  const userDoc = await firestoreGet(sa, `users/${uid}`).catch(() => ({ exists: false, data: null }));
   const topToken = userDoc?.data?.fcmToken;
   if (topToken && typeof topToken === 'string' && !entries.some((e) => e.token === topToken)) {
     entries.push({ id: null, token: topToken });
   }
+
+  if (entries.length > 0) {
+    recipientTokensCache.set(uid, { entries, expiresAt: Date.now() + TOKEN_CACHE_TTL_MS });
+  }
   return entries;
 }
 
-async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload, ttlSeconds = 0) {
+async function getCachedProfile(sa, uid, accessToken = null) {
+  if (!uid) return { displayName: '', photoURL: '' };
+  const cached = profileCache.get(uid);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached;
+  }
+  const doc = await firestoreGet(sa, `public_profiles/${uid}`, accessToken).catch(() => ({ exists: false, data: null }));
+  const profile = {
+    displayName: String(doc?.data?.displayName || ''),
+    photoURL: String(doc?.data?.photoURL || ''),
+    expiresAt: Date.now() + PROFILE_CACHE_TTL_MS,
+  };
+  if (doc?.exists) {
+    profileCache.set(uid, profile);
+  }
+  return profile;
+}
+
+async function getCachedChatParticipants(sa, chatId, accessToken = null) {
+  const cached = chatParticipantsCache.get(chatId);
+  if (cached && cached.expiresAt > Date.now() && cached.participants.length > 0) {
+    return cached.participants;
+  }
+  const chatDoc = await firestoreGet(sa, `chats/${chatId}`, accessToken).catch(() => ({ exists: false, data: null }));
+  const participants = Array.isArray(chatDoc?.data?.participants) ? chatDoc.data.participants.filter(Boolean) : [];
+  if (participants.length > 0) {
+    chatParticipantsCache.set(chatId, { participants, expiresAt: Date.now() + CHAT_CACHE_TTL_MS });
+  }
+  return participants;
+}
+
+async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload, ttlSeconds = 0, accessToken = null) {
   if (!tokenEntries.length) {
     return { delivered: 0, failed: 0, pruned: 0 };
   }
-  const accessToken = await getGoogleAccessToken(sa);
+  const token = accessToken || (await getGoogleAccessToken(sa));
   const endpoint = `https://fcm.googleapis.com/v1/projects/${sa.projectId}/messages:send`;
 
   const stringData = {};
@@ -250,7 +302,7 @@ async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload,
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -260,6 +312,12 @@ async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload,
             android: {
               priority: 'high',
               ttl: `${ttlSeconds}s`,
+              directBootOk: true,
+            },
+            apns: {
+              headers: {
+                'apns-priority': '10',
+              },
             },
           },
         }),
@@ -275,6 +333,7 @@ async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload,
   let delivered = 0;
   let failed = 0;
   let pruned = 0;
+  const staleDeletes = [];
   for (const r of results) {
     if (r.status === 'fulfilled' && r.value.ok) {
       delivered++;
@@ -282,26 +341,38 @@ async function sendFcmDataMulticast(sa, recipientUid, tokenEntries, dataPayload,
       failed++;
       const val = r.status === 'fulfilled' ? r.value : null;
       if (
-        val?.entry?.id &&
+        val?.entry &&
         (val.errCode === 'UNREGISTERED' ||
           val.errCode === 'INVALID_ARGUMENT' ||
           String(val.errMsg || '').includes('not registered'))
       ) {
-        pruned++;
-        await firestoreDelete(sa, `users/${recipientUid}/fcm_tokens/${val.entry.id}`);
+        recipientTokensCache.delete(recipientUid);
+        if (val.entry.id) {
+          pruned++;
+          staleDeletes.push(firestoreDelete(sa, `users/${recipientUid}/fcm_tokens/${val.entry.id}`, token));
+        }
       }
     }
+  }
+  if (staleDeletes.length > 0) {
+    await Promise.allSettled(staleDeletes);
   }
   return { delivered, failed, pruned };
 }
 
-function buildMessagePreview(msgData) {
-  const msgType = String(msgData.type || 'TEXT').toUpperCase();
+function buildMessagePreview(msgTypeRaw, textRaw, fileNameRaw) {
+  const msgType = String(msgTypeRaw || 'TEXT').toUpperCase();
   if (msgType === 'IMAGE') return '📷 Photo';
   if (msgType === 'VIDEO') return '🎥 Video';
   if (msgType === 'VOICE' || msgType === 'AUDIO') return '🎤 Voice message';
-  if (msgType === 'DOCUMENT') return `📄 ${msgData.fileName || 'Document'}`;
-  return String(msgData.text || '').trim().slice(0, 140) || 'New message';
+  if (msgType === 'DOCUMENT') return `📄 ${fileNameRaw || 'Document'}`;
+  return String(textRaw || '').trim().slice(0, 140) || 'New message';
+}
+
+function isDeterministicParticipantPair(chatId, uidA, uidB) {
+  if (!chatId || !uidA || !uidB || uidA === uidB) return false;
+  const expected = uidA < uidB ? `${uidA}_${uidB}` : `${uidB}_${uidA}`;
+  return chatId === expected;
 }
 
 export async function handleNotifyRequest(req, res, forcedKind = null) {
@@ -348,7 +419,6 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
   }
   const idToken = authHeader.slice(7).trim();
 
-  // If Vercel env vars are not yet set, attempt Cloudflare Workers relay fallback if active
   if (!sa) {
     const pathname = forcedKind === 'call' ? '/api/notify-call' : forcedKind === 'message' ? '/api/notify-message' : '/api/notify';
     try {
@@ -367,20 +437,13 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
         return;
       }
     } catch {
-      // Fallback worker unavailable; return clear diagnostic
+      // Fallback worker unavailable
     }
     res.status(503).json({
       error: 'FCM push relay needs FIREBASE_SERVICE_ACCOUNT_JSON (or FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY) configured in Vercel Environment Variables.',
     });
     return;
   }
-
-  const verified = await verifyFirebaseIdToken(idToken, sa.projectId);
-  if (!verified.valid) {
-    res.status(401).json({ error: `Unauthorized: ${verified.error}` });
-    return;
-  }
-  const callerUid = verified.uid;
 
   let body = req.body;
   if (typeof body === 'string') {
@@ -392,6 +455,16 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
   }
   body = body || {};
 
+  // Verify caller ID token & warm Google OAuth token simultaneously
+  const [verified, accessToken] = await Promise.all([
+    verifyFirebaseIdToken(idToken, sa.projectId),
+    getGoogleAccessToken(sa),
+  ]);
+  if (!verified.valid) {
+    res.status(401).json({ error: `Unauthorized: ${verified.error}` });
+    return;
+  }
+  const callerUid = verified.uid;
   const kind = forcedKind || String(body.type || '').trim();
 
   try {
@@ -403,7 +476,15 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
         return;
       }
 
-      const callDoc = await firestoreGet(sa, `calls/${callId}`);
+      const hintedRecUid = String(body.recipientUid || '').trim();
+      const [callDoc, profile, hintedTokens] = await Promise.all([
+        firestoreGet(sa, `calls/${callId}`, accessToken),
+        getCachedProfile(sa, callerUid, accessToken),
+        hintedRecUid && hintedRecUid !== callerUid
+          ? collectRecipientTokens(sa, hintedRecUid, accessToken)
+          : Promise.resolve(null),
+      ]);
+
       if (!callDoc.exists) {
         res.status(404).json({ error: 'Call document not found.' });
         return;
@@ -424,10 +505,12 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
         return;
       }
 
-      const profileDoc = await firestoreGet(sa, `public_profiles/${callerUid}`).catch(() => ({ exists: false, data: null }));
-      const callerPhoto = String(body.callerPhoto || profileDoc?.data?.photoURL || '');
+      const tokens =
+        hintedTokens && hintedRecUid === receiverUid
+          ? hintedTokens
+          : await collectRecipientTokens(sa, receiverUid, accessToken);
+      const callerPhoto = String(body.callerPhoto || profile.photoURL || verified.picture || '');
       const isVideo = callData.callType === 'video' || callData.isVideo === true;
-      const tokens = await collectRecipientTokens(sa, receiverUid);
 
       const result = await sendFcmDataMulticast(
         sa,
@@ -437,14 +520,15 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
           type: 'incoming_call',
           callId,
           callerUid,
-          callerName: String(callData.callerName || verified.name || 'Netchat User'),
+          callerName: String(callData.callerName || profile.displayName || verified.name || 'Netchat User'),
           callerEmail: String(callData.callerEmail || verified.email || ''),
           callerPhoto,
           callType: isVideo ? 'video' : 'voice',
           isVideo: String(isVideo),
           sentAt: String(Date.now()),
         },
-        0
+        0,
+        accessToken
       );
 
       res.status(200).json({ success: true, ...result });
@@ -459,7 +543,7 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
         return;
       }
 
-      const callDoc = await firestoreGet(sa, `calls/${callId}`);
+      const callDoc = await firestoreGet(sa, `calls/${callId}`, accessToken);
       if (!callDoc.exists) {
         res.status(200).json({ success: true, delivered: 0 });
         return;
@@ -470,7 +554,7 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
         return;
       }
       const peerUid = callData.callerUid === callerUid ? callData.receiverUid : callData.callerUid;
-      const tokens = peerUid ? await collectRecipientTokens(sa, peerUid) : [];
+      const tokens = peerUid ? await collectRecipientTokens(sa, peerUid, accessToken) : [];
       const result = await sendFcmDataMulticast(
         sa,
         peerUid,
@@ -480,13 +564,14 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
           callId,
           sentAt: String(Date.now()),
         },
-        0
+        0,
+        accessToken
       );
       res.status(200).json({ success: true, ...result });
       return;
     }
 
-    // 3. CHAT MESSAGE NOTIFICATION (default)
+    // 3. CHAT MESSAGE NOTIFICATION (parallel single-roundtrip fast path)
     const chatId = String(body.chatId || '').trim();
     const messageId = String(body.messageId || '').trim();
     if (!chatId || !messageId) {
@@ -494,62 +579,105 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
       return;
     }
 
-    const chatDoc = await firestoreGet(sa, `chats/${chatId}`);
-    if (!chatDoc.exists) {
+    const hintedRecUid = String(body.recipientUid || '').trim();
+    const hasInlinePreview = typeof body.text === 'string' && body.text.trim().length > 0;
+
+    // Fetch chat participants, sender profile, optional msgDoc, and hinted recipient tokens in ONE Promise.all batch
+    const [participants, senderProfile, msgDoc, hintedTokens] = await Promise.all([
+      getCachedChatParticipants(sa, chatId, accessToken),
+      getCachedProfile(sa, callerUid, accessToken),
+      hasInlinePreview
+        ? Promise.resolve(null)
+        : firestoreGet(sa, `chats/${chatId}/messages/${messageId}`, accessToken),
+      hintedRecUid && hintedRecUid !== callerUid
+        ? collectRecipientTokens(sa, hintedRecUid, accessToken)
+        : Promise.resolve(null),
+    ]);
+
+    let recipientUids = participants.filter((uid) => uid && uid !== callerUid);
+    if (participants.length > 0) {
+      if (!participants.includes(callerUid)) {
+        res.status(403).json({ error: 'Forbidden: Not a chat participant.' });
+        return;
+      }
+    } else if (isDeterministicParticipantPair(chatId, callerUid, hintedRecUid)) {
+      // Allow parallel zero-wait push on very first chat message before Firestore chat doc replicates
+      recipientUids = [hintedRecUid];
+    } else {
       res.status(404).json({ error: 'Chat document not found.' });
       return;
     }
-    const participants = Array.isArray(chatDoc.data.participants) ? chatDoc.data.participants : [];
-    if (!participants.includes(callerUid)) {
-      res.status(403).json({ error: 'Forbidden: Not a chat participant.' });
-      return;
+
+    if (msgDoc) {
+      if (!msgDoc.exists) {
+        res.status(404).json({ error: 'Message document not found.' });
+        return;
+      }
+      if (msgDoc.data.senderId !== callerUid) {
+        res.status(403).json({ error: 'Forbidden: Sender mismatch.' });
+        return;
+      }
     }
 
-    const msgDoc = await firestoreGet(sa, `chats/${chatId}/messages/${messageId}`);
-    if (!msgDoc.exists) {
-      res.status(404).json({ error: 'Message document not found.' });
-      return;
-    }
-    if (msgDoc.data.senderId !== callerUid) {
-      res.status(403).json({ error: 'Forbidden: Sender mismatch.' });
-      return;
-    }
-
-    const recipientUids = participants.filter((uid) => uid && uid !== callerUid);
-    const previewText = buildMessagePreview(msgDoc.data);
-    const senderProfile = await firestoreGet(sa, `public_profiles/${callerUid}`).catch(() => ({ exists: false, data: null }));
+    const msgType = String(msgDoc?.data?.type || body.messageType || 'TEXT').toUpperCase();
+    const previewText = buildMessagePreview(
+      msgType,
+      msgDoc?.data?.text ?? body.text,
+      msgDoc?.data?.fileName ?? body.fileName
+    );
     const senderName = String(
-      msgDoc.data.senderName ||
-        senderProfile?.data?.displayName ||
+      msgDoc?.data?.senderName ||
+        body.senderName ||
+        senderProfile.displayName ||
         verified.name ||
-        msgDoc.data.senderEmail ||
+        msgDoc?.data?.senderEmail ||
+        verified.email ||
         'Netchat User'
+    );
+    const senderPhotoUrl = String(body.senderPhotoUrl || senderProfile.photoURL || verified.picture || '');
+    const senderEmail = String(msgDoc?.data?.senderEmail || verified.email || '');
+
+    // Resolve tokens for all recipients in one Promise.all batch (using hintedTokens if already fetched!)
+    const tokenBatches = await Promise.all(
+      recipientUids.map(async (recUid) => {
+        const tokens =
+          hintedTokens && recUid === hintedRecUid
+            ? hintedTokens
+            : await collectRecipientTokens(sa, recUid, accessToken);
+        return { recUid, tokens };
+      })
+    );
+
+    const dispatchResults = await Promise.all(
+      tokenBatches
+        .filter((b) => b.tokens.length > 0)
+        .map((b) =>
+          sendFcmDataMulticast(
+            sa,
+            b.recUid,
+            b.tokens,
+            {
+              type: 'chat_message',
+              chatId,
+              messageId,
+              senderUid: callerUid,
+              senderName,
+              senderEmail,
+              senderPhotoUrl,
+              messageType: msgType,
+              text: previewText,
+              sentAt: String(Date.now()),
+            },
+            0,
+            accessToken
+          )
+        )
     );
 
     let totalDelivered = 0;
     let totalFailed = 0;
     let totalPruned = 0;
-
-    for (const recUid of recipientUids) {
-      const tokens = await collectRecipientTokens(sa, recUid);
-      if (!tokens.length) continue;
-      const r = await sendFcmDataMulticast(
-        sa,
-        recUid,
-        tokens,
-        {
-          type: 'chat_message',
-          chatId,
-          messageId,
-          senderUid: callerUid,
-          senderName,
-          senderEmail: String(msgDoc.data.senderEmail || verified.email || ''),
-          messageType: String(msgDoc.data.type || 'TEXT').toUpperCase(),
-          text: previewText,
-          sentAt: String(Date.now()),
-        },
-        0
-      );
+    for (const r of dispatchResults) {
       totalDelivered += r.delivered;
       totalFailed += r.failed;
       totalPruned += r.pruned;

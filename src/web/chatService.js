@@ -130,7 +130,20 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
   if (!trimmed) return null;
 
   const msgId = `msg_${crypto.randomUUID().slice(0, 8)}`;
-  const effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, trimmed);
+  const effectiveChatId = getDeterministicChatId(user.uid, recipientUid);
+
+  // Fire parallel instant FCM push without waiting sequentially for Firestore acks
+  notifyChatMessage({
+    chatId: effectiveChatId,
+    messageId: msgId,
+    recipientUid,
+    senderName: (user.displayName || user.email?.split('@')[0] || 'Netchat User').slice(0, 60),
+    senderPhotoUrl: user.photoURL || '',
+    messageType: 'TEXT',
+    text: trimmed.slice(0, 140),
+  }).catch(() => {});
+
+  await ensureFirestoreChat(user.uid, recipientUid, trimmed);
   const now = Timestamp.now();
 
   const payload = {
@@ -160,7 +173,6 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
   }
 
   await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
-  notifyChatMessage({ chatId: effectiveChatId, messageId: msgId }).catch(() => {});
   return msgId;
 }
 
@@ -237,7 +249,15 @@ export async function sendMediaMessage({
   }
 
   await setDoc(doc(db, 'chats', effectiveChatId, 'messages', msgId), payload);
-  notifyChatMessage({ chatId: effectiveChatId, messageId: msgId }).catch(() => {});
+  notifyChatMessage({
+    chatId: effectiveChatId,
+    messageId: msgId,
+    recipientUid,
+    senderName: (user.displayName || user.email?.split('@')[0] || 'Netchat User').slice(0, 60),
+    senderPhotoUrl: user.photoURL || '',
+    messageType: mediaType,
+    text: previewText.slice(0, 140),
+  }).catch(() => {});
   return msgId;
 }
 

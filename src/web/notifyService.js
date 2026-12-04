@@ -8,6 +8,7 @@ async function postNotify(payload) {
     if (!idToken) return false;
     const res = await fetch(NOTIFY_ENDPOINT, {
       method: 'POST',
+      keepalive: true,
       headers: {
         Authorization: `Bearer ${idToken}`,
         'Content-Type': 'application/json',
@@ -20,14 +21,31 @@ async function postNotify(payload) {
   }
 }
 
-export function notifyChatMessage({ chatId, messageId }) {
+export function notifyChatMessage({
+  chatId,
+  messageId,
+  recipientUid,
+  senderName,
+  senderPhotoUrl,
+  messageType = 'TEXT',
+  text,
+}) {
   if (!chatId || !messageId) return Promise.resolve(false);
-  return postNotify({ type: 'chat_message', chatId, messageId });
+  return postNotify({
+    type: 'chat_message',
+    chatId,
+    messageId,
+    recipientUid,
+    senderName,
+    senderPhotoUrl,
+    messageType,
+    text,
+  });
 }
 
-export function notifyIncomingCall({ callId }) {
+export function notifyIncomingCall({ callId, recipientUid, callerPhoto }) {
   if (!callId) return Promise.resolve(false);
-  return postNotify({ type: 'incoming_call', callId });
+  return postNotify({ type: 'incoming_call', callId, recipientUid, callerPhoto });
 }
 
 export function notifyCallEnded({ callId }) {
