@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.4",
-  "versionCode": 25,
+  "versionName": "1.2.5",
+  "versionCode": 26,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-04",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 68376810,
-  "sha256": "67B6206BA4FDEE9307D5C90F3B7DCB75661C45AED3D763F75DD9208D8017D1DD",
-  "releaseNotes": "• Official Release v1.2.4 (Build 25)\n• Fixed photo, video, voice & avatar upload/download DNS errors via https://netchatx.vercel.app/api/netchat-media + OkHttp DoH fallback (1.1.1.1 / 8.8.8.8) & auto-retried queued Outbox media\n• Added high-priority data-only FCM push relay (/api/notify) across Android, Web & Desktop\n• Wakes lockscreen on incoming calls (setFullScreenIntent + SCREEN_BRIGHT_WAKE_LOCK), shows Accept/Decline actions, stops ringtone on cancel/answer, and prompts once for battery optimization exemption\n• Reliable in-app OTA update preserving local SQLite chats and Google sessions",
+  "apkSizeBytes": 68227434,
+  "sha256": "029E4E96620DB29B31FA49C320FD253A763A44AF56149806154DB2CD6FC48A86",
+  "releaseNotes": "• Official Release v1.2.5 (Build 26)\n• Upgraded in-app OTA auto-update: cache-busted manifest check on launch & resume via OkHttp + DoH, live 0%→100% progress download to ExternalDownloads, size/SHA-256 verification & immediate one-tap Android PackageInstaller launch\n• Full FCM HTTP v1 background push relay active (/api/notify via Cloudflare Workers) for messages & lockscreen incoming calls\n• Includes Vercel/Cloudflare KV media proxy (/api/netchat-media) & Outbox auto-retry",
   "isMandatory": false
 }

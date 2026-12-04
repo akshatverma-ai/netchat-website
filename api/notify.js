@@ -314,11 +314,23 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
 
   const sa = getServiceAccountConfig();
   if (req.method === 'GET') {
+    let cfReady = false;
+    if (!sa) {
+      try {
+        const cfHealth = await fetch(`${CF_RELAY_FALLBACK}/api/health`);
+        if (cfHealth.ok) {
+          const cfJson = await cfHealth.json().catch(() => null);
+          cfReady = Boolean(cfJson?.hasCredentials);
+        }
+      } catch {}
+    }
+    const ready = Boolean(sa) || cfReady;
     res.status(200).json({
-      status: sa ? 'ready' : 'needs_credentials',
+      status: ready ? 'ready' : 'needs_credentials',
       service: 'netchat-fcm-notify',
       projectId: sa?.projectId || PROJECT_ID,
-      hasCredentials: Boolean(sa),
+      hasCredentials: ready,
+      backend: sa ? 'vercel' : (cfReady ? 'cloudflare_worker' : 'unconfigured'),
       endpoints: ['/api/notify', '/api/notify-call', '/api/notify-message'],
     });
     return;
@@ -340,13 +352,14 @@ export async function handleNotifyRequest(req, res, forcedKind = null) {
   if (!sa) {
     const pathname = forcedKind === 'call' ? '/api/notify-call' : forcedKind === 'message' ? '/api/notify-message' : '/api/notify';
     try {
+      const forwardBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
       const cfRes = await fetch(`${CF_RELAY_FALLBACK}${pathname}`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(req.body || {}),
+        body: forwardBody,
       });
       if (cfRes.status !== 404 && cfRes.status < 500) {
         const txt = await cfRes.text();
