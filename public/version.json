@@ -1,11 +1,11 @@
 {
-  "versionName": "2.2.0",
-  "versionCode": 38,
+  "versionName": "2.3.0",
+  "versionCode": 39,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-05",
+  "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23265359,
-  "sha256": "7074CEAB71FC14C01229677F8C39B021A113845F2D610DA1523D24A40FF45D54",
-  "releaseNotes": "• Official Release v2.2.0 (Build 38)\n• Conversational \"Hey Netchat\" AI Agent powered by Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct)\n• Translate-Before-Send & Multi-Sentence Dictation: Send unlimited-length Hindi/Hinglish/English messages and translate seamlessly (\"Akshu ko English mein message bhejo...\")\n• Active & Incoming Call Voice Control: Say \"Netchat call cut karo\", \"Cut karo\", \"Call kaat do\", \"End call\", or \"Disconnect\" anytime during ringing or active calls with hardware AcousticEchoCanceler (AEC)\n• Multi-Turn General Q&A & Spoken Confirmations: Ask any question in Hindi, Hinglish, or English with spoken confirmations and 6s hands-free follow-up listening",
+  "apkSizeBytes": 23281733,
+  "sha256": "0E80EF01B5061287F2D71A1E59F9ECFA96CE2507A827ECD57598BD7D08202383",
+  "releaseNotes": "• Official Release v2.3.0 (Build 39)\n• Ultra-Fast <400ms \"Hey Netchat\" Brain: Direct Cloudflare Worker edge AI (@cf/meta/llama-3.1-8b-instruct-fast) + cached Firebase Auth tokens & zero Vercel relay latency\n• Full-App Voice Actions: Send messages, translate Hindi/Hinglish <-> English before sending, delete your last sent message, open any chat or tab (Calls, Updates, Settings, Unread, Groups), toggle themes/read receipts, and control audio/video calls\n• Context-Aware & Gemini-Level Multi-Turn Q&A: Knows currently open chat, recent messages, and 6-turn conversation memory in Hindi, Hinglish & English with 6s follow-up listening\n• Zero-Drop Bilingual Speech Capture: 3.2s pause tolerance with single-breath wake+command processing",
   "isMandatory": false
 }

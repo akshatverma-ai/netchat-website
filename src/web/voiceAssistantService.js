@@ -525,6 +525,7 @@ export class WebVoiceAssistantController {
     this.isActiveCallMode = false;
     this.isFollowUpListening = false;
     this.currentCallState = 'NONE';
+    this.conversationHistory = [];
   }
 
   emit() {
@@ -1031,14 +1032,20 @@ export class WebVoiceAssistantController {
     this.mode = 'EXECUTING';
     this.isVisible = true;
     this.actionTitle = 'Hey Netchat';
-    this.actionSubtitle = 'Understanding...';
+    this.actionSubtitle = 'Thinking...';
     this.emit();
 
     const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs);
     if (aiResult) {
       this.executeAiWebResult(aiResult, primaryTranscript, convs);
     } else {
-      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+      const strippedLow = stripWakeWord(primaryTranscript).toLowerCase();
+      if ((strippedLow.includes('delete') || strippedLow.includes('unsend') || strippedLow.includes('hatao') || strippedLow.includes('mitao')) &&
+          (strippedLow.includes('message') || strippedLow.includes('msg'))) {
+        await this.executeDeleteLastWebMessage(null);
+      } else {
+        this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+      }
     }
   }
 
@@ -1052,56 +1059,107 @@ export class WebVoiceAssistantController {
         : (settings.voiceAssistantLanguage || '').includes('en-IN')
           ? 'en'
           : 'auto';
-      const contacts = convs.slice(0, 100).map((c) => ({
+      const contacts = convs.slice(0, 80).map((c) => ({
         uid: c.peerUid || c.chatId || '',
         name: c.name || c.email || 'Contact',
       }));
-      const recentChatsSummary = convs
+      const currentOpenChat = this.cb.getOpenChat?.() || null;
+      const recentMessages = this.cb.getRecentMessages?.() || convs
         .slice(0, 6)
-        .map((c) => `${c.name || 'Contact'}${c.unreadCount > 0 ? ` (${c.unreadCount} unread)` : ''}: ${(c.lastMessageText || '').slice(0, 60)}`)
-        .join(' | ');
+        .map((c) => ({
+          sender: c.name || 'Contact',
+          text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
+        }));
 
-      const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 9500);
-      const res = await fetch('/api/netchat-media/v1/ai/voice-agent', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          transcript,
-          contacts,
-          activeCallState: this.currentCallState || 'NONE',
-          recentChatsSummary,
-          preferredLanguage,
-        }),
+      const payloadStr = JSON.stringify({
+        transcript,
+        contacts,
+        currentOpenChat,
+        activeCallState: this.currentCallState || 'NONE',
+        recentMessages,
+        conversationHistory: this.conversationHistory.slice(-6),
+        preferredLanguage,
       });
-      clearTimeout(t);
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data && data.intent ? data : null;
+
+      const endpoints = [
+        'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/voice-agent',
+        '/api/netchat-media/v1/ai/voice-agent',
+      ];
+      for (const endpoint of endpoints) {
+        try {
+          const controller = new AbortController();
+          const t = setTimeout(() => controller.abort(), 7500);
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            signal: controller.signal,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: payloadStr,
+          });
+          clearTimeout(t);
+          if (!res.ok) {
+            if (res.status >= 400 && res.status < 500) return null;
+            continue;
+          }
+          const data = await res.json();
+          if (data && data.intent) return data;
+        } catch {
+          // try fallback endpoint
+        }
+      }
+      return null;
     } catch {
       return null;
     }
   }
 
-  resolveWebContactFromAi(aiResult, convs) {
+  resolveWebContactFromAi(aiResult, convs, openChatConv = null) {
     if (aiResult.targetUid) {
       const byUid = convs.find((c) => c.peerUid === aiResult.targetUid || c.chatId === aiResult.targetUid);
       if (byUid) return byUid;
     }
     if (aiResult.targetContactName) {
-      return matchWebContact(aiResult.targetContactName, convs).bestMatch;
+      const matched = matchWebContact(aiResult.targetContactName, convs).bestMatch;
+      if (matched) return matched;
     }
-    return null;
+    return openChatConv;
+  }
+
+  async executeDeleteLastWebMessage(targetConv = null, spokenOverride = '') {
+    this.mode = 'EXECUTING';
+    this.isVisible = true;
+    this.actionTitle = 'Deleting last message...';
+    this.actionSubtitle = targetConv?.name ? `Chat: ${targetConv.name}` : 'Checking recent outgoing messages';
+    this.emit();
+    const res = await this.cb.onDeleteLastMessage?.(targetConv);
+    if (res && res.ok) {
+      const confirm = spokenOverride || `${res.name || 'Contact'} ko bheja gaya aakhri message delete kar diya hai${res.text ? `: ${res.text}` : '.'}`;
+      this.actionTitle = `Deleted (${res.name || 'Chat'})`;
+      this.actionSubtitle = res.text || 'Message deleted for everyone';
+      this.emit();
+      this.speak(confirm);
+      this.mode = 'IDLE';
+      this.scheduleHide(2800);
+    } else {
+      const msg = 'Koi bheja gaya message delete karne ke liye nahi mila.';
+      this.mode = 'IDLE';
+      this.actionTitle = 'No Sent Message Found';
+      this.actionSubtitle = msg;
+      this.emit();
+      this.speak(msg);
+      this.scheduleHide(2400);
+    }
   }
 
   executeAiWebResult(result, rawTranscript, convs) {
     const intent = String(result.intent || '').toUpperCase();
+    const openMeta = this.cb.getOpenChat?.();
+    const openConv = openMeta ? convs.find((c) => c.peerUid === openMeta.uid || c.chatId === openMeta.uid) : null;
+
     if (intent === 'SEND_MESSAGE') {
-      const target = this.resolveWebContactFromAi(result, convs);
+      const target = this.resolveWebContactFromAi(result, convs, openConv);
       const body = result.messageBody;
       if (!target) {
         this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
@@ -1126,7 +1184,7 @@ export class WebVoiceAssistantController {
     }
 
     if (intent === 'SEND_TTS_VOICE') {
-      const target = this.resolveWebContactFromAi(result, convs);
+      const target = this.resolveWebContactFromAi(result, convs, openConv);
       const body = result.messageBody;
       if (target && body) {
         this.executeCommand({ type: 'SEND_TTS_VOICE', contactQuery: target.name, spokenText: body, spokenReplyOverride: result.spokenReply }, target);
@@ -1136,8 +1194,65 @@ export class WebVoiceAssistantController {
       return;
     }
 
+    if (intent === 'DELETE_LAST_MESSAGE') {
+      const target = this.resolveWebContactFromAi(result, convs, openConv);
+      this.executeDeleteLastWebMessage(target, result.spokenReply || '');
+      return;
+    }
+
+    if (intent === 'NAVIGATE_TAB') {
+      const tab = String(result.tabName || 'CHATS').toUpperCase();
+      const mapTab = {
+        CALLS: 'CALLS',
+        UPDATES: 'UPDATES',
+        SETTINGS: 'SETTINGS',
+        UNREAD: 'CHATS_UNREAD',
+        GROUPS: 'CHATS_GROUPS',
+        FAVORITES: 'CHATS_FAVORITES',
+        BACK: 'GO_BACK',
+        CHATS: 'CHATS_ALL',
+      }[tab] || 'CHATS_ALL';
+      this.mode = 'EXECUTING';
+      const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
+      const speakMsg = result.spokenReply || fallbackLabel;
+      this.actionTitle = fallbackLabel;
+      this.actionSubtitle = speakMsg;
+      this.emit();
+      this.speak(speakMsg);
+      this.mode = 'IDLE';
+      this.scheduleHide(1800);
+      return;
+    }
+
+    if (intent === 'TOGGLE_SETTING') {
+      const key = String(result.settingKey || '').toLowerCase();
+      const rawVal = result.settingValue;
+      let action = null;
+      if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
+        const s = String(rawVal || '');
+        if (/dark/i.test(s)) action = 'THEME_DARK';
+        else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
+        else if (/mint/i.test(s)) action = 'THEME_MINT';
+        else action = 'THEME_PASTEL';
+      } else if (key.includes('read') || key.includes('receipt')) {
+        action = rawVal === false || rawVal === 'false' ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
+      } else if (key.includes('wake')) {
+        action = rawVal === false || rawVal === 'false' ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
+      }
+      this.mode = 'EXECUTING';
+      const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
+      const confirm = result.spokenReply || applied;
+      this.actionTitle = applied;
+      this.actionSubtitle = confirm;
+      this.emit();
+      this.speak(confirm);
+      this.mode = 'IDLE';
+      this.scheduleHide(2000);
+      return;
+    }
+
     if (intent === 'START_CALL' || intent === 'START_VIDEO_CALL') {
-      const target = this.resolveWebContactFromAi(result, convs);
+      const target = this.resolveWebContactFromAi(result, convs, openConv);
       const isVideo = intent === 'START_VIDEO_CALL';
       if (!target) {
         this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
@@ -1178,7 +1293,7 @@ export class WebVoiceAssistantController {
     }
 
     if (intent === 'OPEN_CHAT') {
-      const target = this.resolveWebContactFromAi(result, convs);
+      const target = this.resolveWebContactFromAi(result, convs, null);
       if (target) {
         const confirm = result.spokenReply || `${target.name} ki chat khol raha hoon.`;
         this.mode = 'EXECUTING';
@@ -1202,6 +1317,11 @@ export class WebVoiceAssistantController {
 
     if (intent === 'GENERAL_QA') {
       const answer = result.spokenReply || 'Haan boliye, main sun raha hoon.';
+      this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 260) });
+      this.conversationHistory.push({ role: 'assistant', content: String(answer).slice(0, 260) });
+      if (this.conversationHistory.length > 6) {
+        this.conversationHistory = this.conversationHistory.slice(-6);
+      }
       this.mode = 'EXECUTING';
       this.actionTitle = 'Hey Netchat';
       this.actionSubtitle = answer;
@@ -1546,6 +1666,7 @@ export class WebVoiceAssistantController {
     this.hideTimer = setTimeout(() => {
       if (this.mode === 'IDLE' && !this.isIncomingMode) {
         this.isVisible = false;
+        this.conversationHistory = [];
         this.emit();
         this.refreshPassiveWake();
       }

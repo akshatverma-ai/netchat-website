@@ -2668,6 +2668,40 @@ window.addEventListener('beforeunload', () => {
       getIdToken: () => currentUser?.getIdToken?.() || Promise.resolve(null),
       getSettings: () => getWebSettings(currentUser?.uid),
       getConversations: () => appState.conversations || [],
+      getOpenChat: () => {
+        const c = getActiveConversation();
+        return c ? { uid: c.peerUid || c.chatId || '', name: c.name || c.email || 'Contact' } : null;
+      },
+      getRecentMessages: () => {
+        const c = getActiveConversation();
+        if (c && store?.getMessages) {
+          const msgs = store.getMessages(c.chatId) || [];
+          if (msgs.length) {
+            return msgs.slice(-8).map((m) => ({
+              sender: m.senderUid === currentUser?.uid ? `You (to ${c.name || 'Peer'})` : (c.name || 'Peer'),
+              text: m.deletedForEveryone ? 'Deleted' : (m.text || m.fileName || '[Media]'),
+            }));
+          }
+        }
+        return (appState.conversations || []).slice(0, 6).map((conv) => ({
+          sender: conv.name || 'Contact',
+          text: `${conv.unreadCount > 0 ? `(${conv.unreadCount} unread) ` : ''}${conv.lastMessageText || ''}`,
+        }));
+      },
+      onDeleteLastMessage: async (targetConv) => {
+        const resolvedConv = targetConv || getActiveConversation();
+        const convList = resolvedConv ? [resolvedConv] : [...(appState.conversations || [])];
+        for (const conv of convList) {
+          const msgs = (store?.getMessages?.(conv.chatId) || [])
+            .filter((m) => m.senderUid === currentUser?.uid && !m.deletedForEveryone);
+          const lastOut = msgs[msgs.length - 1];
+          if (lastOut?.id) {
+            await deleteMessageForEveryone(conv.chatId, lastOut.id);
+            return { ok: true, name: conv.name || conv.email || 'Contact', text: lastOut.text || '' };
+          }
+        }
+        return { ok: false };
+      },
       onSendText: async (conv, text) => {
         await sendTextMessage({
           chatId: conv.chatId,
@@ -2719,6 +2753,10 @@ window.addEventListener('beforeunload', () => {
           switchTab('calls');
           return 'Opening calls';
         }
+        if (dest === 'UPDATES') {
+          switchTab('nearby');
+          return 'Opening updates';
+        }
         if (dest === 'GO_BACK') {
           document.getElementById('ncAppShell')?.classList.remove('chat-open');
           store?.setActiveChat(null);
@@ -2737,6 +2775,7 @@ window.addEventListener('beforeunload', () => {
         if (action === 'READ_RECEIPTS_OFF') { saveWebSettings(uid, { readReceipts: false }); return 'Blue ticks turned off'; }
         if (action === 'READ_RECEIPTS_ON') { saveWebSettings(uid, { readReceipts: true }); return 'Blue ticks turned on'; }
         if (action === 'WAKE_WORD_OFF') { saveWebSettings(uid, { voiceWakeWordEnabled: false }); return 'Hey Netchat turned off'; }
+        if (action === 'WAKE_WORD_ON') { saveWebSettings(uid, { voiceWakeWordEnabled: true }); return 'Hey Netchat turned on'; }
         return 'Setting updated';
       },
       onCallControl: (action) => {
