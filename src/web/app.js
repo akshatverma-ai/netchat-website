@@ -29,7 +29,7 @@ import {
   shareMediaOrMessage,
   formatFileSize,
 } from './mediaService.js';
-import { WebRtcCallController } from './webrtcCallService.js';
+import { WebRtcCallController, VIDEO_CALL_FILTERS } from './webrtcCallService.js';
 import { getWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
@@ -71,6 +71,14 @@ let recordedChunks = [];
 let recordTimerInterval = null;
 let recordSeconds = 0;
 let lastLoggedCallId = null;
+
+const callUiState = {
+  isMinimized: false,
+  isSelfExpanded: false,
+  showFilters: false,
+  pipCorner: 'bottom-right', // 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  miniCorner: 'bottom-right',
+};
 
 function escapeHtml(str = '') {
   return String(str)
@@ -476,15 +484,38 @@ function renderWorkspaceSkeleton() {
 
     <!-- Active Call Overlay (CallScreen.kt) -->
     <div id="activeCallOverlay" class="nc-call-overlay" style="display:none;">
-      <div class="nc-call-top-pill">
-        <h2 id="activeCallPeerName">Contact</h2>
-        <div id="activeCallStatusLabel" style="font-size:13.5px; color:var(--nc-purple); font-weight:600; margin-top:2px;">Calling...</div>
+      <div class="nc-call-top-bar">
+        <button type="button" id="callMinimizeBtn" class="nc-call-glass-icon-btn" title="Minimize to Floating Window">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+
+        <div class="nc-call-top-pill">
+          <h2 id="activeCallPeerName">Contact</h2>
+          <div id="activeCallStatusLabel" style="font-size:13.5px; color:var(--nc-purple); font-weight:600; margin-top:2px;">Calling...</div>
+        </div>
+
+        <div class="nc-call-top-actions">
+          <button type="button" id="callSysPipBtn" class="nc-call-glass-icon-btn" title="System Picture-in-Picture" style="display:none;">
+            <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/>
+            </svg>
+          </button>
+          <button type="button" id="callTopFilterBtn" class="nc-call-glass-icon-btn" title="Video Filters" style="display:none;">
+            <span>✨</span>
+            <span id="callTopFilterLabel">Filters</span>
+          </button>
+        </div>
       </div>
 
-      <div class="nc-call-stage">
-        <video id="callRemoteVideo" class="nc-remote-video" autoplay playsinline></video>
-        <video id="callLocalVideo" class="nc-local-pip" autoplay playsinline muted></video>
+      <div id="callStageEl" class="nc-call-stage">
+        <video id="callRemoteVideo" class="nc-video-primary" autoplay playsinline></video>
+        <video id="callLocalVideo" class="nc-video-pip" autoplay playsinline muted title="Drag to corner or tap to swap"></video>
         <audio id="callRemoteAudio" autoplay></audio>
+
+        <div id="callPrimaryBadge" class="nc-video-badge" style="display:none;"></div>
+        <div id="callPipBadge" class="nc-pip-badge" style="display:none;">You</div>
 
         <div id="callAvatarFallback" class="nc-call-avatar-stage">
           <div class="nc-call-halo">
@@ -492,7 +523,37 @@ function renderWorkspaceSkeleton() {
           </div>
           <div style="color:var(--nc-text-dim); font-size:14px; font-weight:500;" id="activeCallCenterHint">Encrypted WebRTC P2P Audio</div>
         </div>
+
+        <div id="callMiniChrome" class="nc-call-mini-chrome">
+          <div class="nc-call-mini-top">
+            <div class="nc-call-mini-info">
+              <div id="callMiniName" class="nc-call-mini-name">Contact</div>
+              <div id="callMiniTime" class="nc-call-mini-time">00:00</div>
+            </div>
+            <button type="button" id="callExpandBtn" class="nc-call-mini-btn" title="Expand Call">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+            </button>
+          </div>
+          <div class="nc-call-mini-actions">
+            <button type="button" id="callMiniMuteBtn" class="nc-call-mini-btn" title="Mute / Unmute">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              </svg>
+            </button>
+            <button type="button" id="callMiniEndBtn" class="nc-call-mini-btn danger" title="End Call">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+                <line x1="23" y1="1" x2="1" y2="23"/>
+              </svg>
+            </button>
+          </div>
+        </div>
       </div>
+
+      <div id="callFilterStrip" class="nc-filter-strip" style="display:none;"></div>
 
       <div class="nc-call-controls">
         <button type="button" id="callMuteBtn" class="nc-call-btn" title="Mute / Unmute">
@@ -504,6 +565,9 @@ function renderWorkspaceSkeleton() {
           <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
           </svg>
+        </button>
+        <button type="button" id="callFilterBtn" class="nc-call-btn" title="Camera Filters" style="display:none; font-size:19px;">
+          ✨
         </button>
         <button type="button" id="callEndBtn" class="nc-call-btn danger" title="End Call">
           <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -1328,12 +1392,230 @@ function bindWorkspaceEvents() {
   document.getElementById('callEndBtn')?.addEventListener('click', () => callController?.endCall());
   document.getElementById('callMuteBtn')?.addEventListener('click', () => callController?.toggleMute());
   document.getElementById('callVideoBtn')?.addEventListener('click', () => callController?.toggleVideo());
+  document.getElementById('callMiniEndBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    callController?.endCall();
+  });
+  document.getElementById('callMiniMuteBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    callController?.toggleMute();
+  });
+  document.getElementById('callMinimizeBtn')?.addEventListener('click', () => {
+    callUiState.isMinimized = true;
+    callUiState.showFilters = false;
+    renderCallOverlay(appState.call);
+  });
+  document.getElementById('callExpandBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    callUiState.isMinimized = false;
+    renderCallOverlay(appState.call);
+  });
+
+  const toggleFilterStrip = () => {
+    callUiState.showFilters = !callUiState.showFilters;
+    renderCallOverlay(appState.call);
+  };
+  document.getElementById('callFilterBtn')?.addEventListener('click', toggleFilterStrip);
+  document.getElementById('callTopFilterBtn')?.addEventListener('click', toggleFilterStrip);
+
+  document.getElementById('callSysPipBtn')?.addEventListener('click', async () => {
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        return;
+      }
+      const primaryVideo = callUiState.isSelfExpanded
+        ? document.getElementById('callLocalVideo')
+        : document.getElementById('callRemoteVideo');
+      if (primaryVideo && primaryVideo.readyState >= 1) {
+        await primaryVideo.requestPictureInPicture();
+      } else {
+        showToast('Waiting for video stream to enter PiP');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Picture-in-Picture unavailable');
+    }
+  });
+
+  attachCallPipInteractions();
 
   callController?.attachMediaElements({
     localVideoEl: document.getElementById('callLocalVideo'),
     remoteVideoEl: document.getElementById('callRemoteVideo'),
     remoteAudioEl: document.getElementById('callRemoteAudio'),
   });
+}
+
+function positionPipInCorner(corner, el, container, pad = 16) {
+  if (!el || !container) return;
+  const cw = container.clientWidth || window.innerWidth;
+  const ch = container.clientHeight || window.innerHeight;
+  const ew = el.offsetWidth || 148;
+  const eh = el.offsetHeight || 196;
+  const isLeft = corner.includes('left');
+  const isTop = corner.includes('top');
+  const left = isLeft ? pad : Math.max(pad, cw - ew - pad);
+  const top = isTop ? pad : Math.max(pad, ch - eh - pad);
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+
+  const badge = document.getElementById('callPipBadge');
+  if (badge && el.parentElement === container) {
+    badge.style.left = `${left + 8}px`;
+    badge.style.top = `${top + 8}px`;
+  }
+}
+
+function attachCallPipInteractions() {
+  const stage = document.getElementById('callStageEl');
+  const remoteVid = document.getElementById('callRemoteVideo');
+  const localVid = document.getElementById('callLocalVideo');
+  const overlay = document.getElementById('activeCallOverlay');
+  const filterStrip = document.getElementById('callFilterStrip');
+
+  if (filterStrip) {
+    filterStrip.innerHTML = VIDEO_CALL_FILTERS.map((f) => `
+      <button type="button" class="nc-filter-pill" data-filter-id="${f.id}">
+        <span class="nc-filter-swatch" style="background:${f.swatch};"></span>
+        <span class="nc-filter-label">${escapeHtml(f.name)}</span>
+      </button>
+    `).join('');
+    filterStrip.querySelectorAll('[data-filter-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fid = btn.dataset.filterId || 'normal';
+        callController?.setVideoFilter(fid);
+        renderCallOverlay(appState.call);
+      });
+    });
+  }
+
+  const wireStageVideo = (vidEl) => {
+    if (!vidEl) return;
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let originLeft = 0;
+    let originTop = 0;
+    let moved = false;
+
+    vidEl.addEventListener('pointerdown', (e) => {
+      if (callUiState.isMinimized || !vidEl.classList.contains('nc-video-pip')) return;
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      originLeft = parseFloat(vidEl.style.left || '16');
+      originTop = parseFloat(vidEl.style.top || '16');
+      moved = false;
+      vidEl.style.transition = 'none';
+      try { vidEl.setPointerCapture(pointerId); } catch {}
+    });
+
+    vidEl.addEventListener('pointermove', (e) => {
+      if (pointerId !== e.pointerId || !stage || !vidEl.classList.contains('nc-video-pip')) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+      if (!moved) return;
+      const maxX = Math.max(8, stage.clientWidth - vidEl.offsetWidth - 8);
+      const maxY = Math.max(8, stage.clientHeight - vidEl.offsetHeight - 8);
+      const nextLeft = Math.min(maxX, Math.max(8, originLeft + dx));
+      const nextTop = Math.min(maxY, Math.max(8, originTop + dy));
+      vidEl.style.left = `${nextLeft}px`;
+      vidEl.style.top = `${nextTop}px`;
+      const badge = document.getElementById('callPipBadge');
+      if (badge) {
+        badge.style.left = `${nextLeft + 8}px`;
+        badge.style.top = `${nextTop + 8}px`;
+      }
+    });
+
+    const finishDrag = (e) => {
+      if (pointerId !== e.pointerId) return;
+      vidEl.style.transition = '';
+      try { vidEl.releasePointerCapture(pointerId); } catch {}
+      pointerId = null;
+      if (!vidEl.classList.contains('nc-video-pip') || !stage) return;
+
+      if (!moved) {
+        callUiState.isSelfExpanded = !callUiState.isSelfExpanded;
+        renderCallOverlay(appState.call);
+        return;
+      }
+
+      const cx = parseFloat(vidEl.style.left || '0') + vidEl.offsetWidth / 2;
+      const cy = parseFloat(vidEl.style.top || '0') + vidEl.offsetHeight / 2;
+      const horiz = cx < stage.clientWidth / 2 ? 'left' : 'right';
+      const vert = cy < stage.clientHeight / 2 ? 'top' : 'bottom';
+      callUiState.pipCorner = `${vert}-${horiz}`;
+      positionPipInCorner(callUiState.pipCorner, vidEl, stage);
+    };
+
+    vidEl.addEventListener('pointerup', finishDrag);
+    vidEl.addEventListener('pointercancel', finishDrag);
+  };
+
+  wireStageVideo(remoteVid);
+  wireStageVideo(localVid);
+
+  if (overlay) {
+    let miniPid = null;
+    let miniStartX = 0;
+    let miniStartY = 0;
+    let miniLeft = 0;
+    let miniTop = 0;
+    let miniMoved = false;
+
+    overlay.addEventListener('pointerdown', (e) => {
+      if (!callUiState.isMinimized) return;
+      if (e.target.closest('button')) return;
+      miniPid = e.pointerId;
+      miniStartX = e.clientX;
+      miniStartY = e.clientY;
+      miniLeft = parseFloat(overlay.style.left || `${window.innerWidth - overlay.offsetWidth - 20}`);
+      miniTop = parseFloat(overlay.style.top || `${window.innerHeight - overlay.offsetHeight - 20}`);
+      miniMoved = false;
+      overlay.style.transition = 'none';
+      try { overlay.setPointerCapture(miniPid); } catch {}
+    });
+
+    overlay.addEventListener('pointermove', (e) => {
+      if (miniPid !== e.pointerId || !callUiState.isMinimized) return;
+      const dx = e.clientX - miniStartX;
+      const dy = e.clientY - miniStartY;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) miniMoved = true;
+      if (!miniMoved) return;
+      const maxX = Math.max(12, window.innerWidth - overlay.offsetWidth - 12);
+      const maxY = Math.max(12, window.innerHeight - overlay.offsetHeight - 12);
+      overlay.style.left = `${Math.min(maxX, Math.max(12, miniLeft + dx))}px`;
+      overlay.style.top = `${Math.min(maxY, Math.max(12, miniTop + dy))}px`;
+    });
+
+    const endMiniDrag = (e) => {
+      if (miniPid !== e.pointerId) return;
+      overlay.style.transition = '';
+      try { overlay.releasePointerCapture(miniPid); } catch {}
+      miniPid = null;
+      if (!callUiState.isMinimized) return;
+
+      if (!miniMoved) {
+        callUiState.isMinimized = false;
+        renderCallOverlay(appState.call);
+        return;
+      }
+
+      const cx = parseFloat(overlay.style.left || '0') + overlay.offsetWidth / 2;
+      const cy = parseFloat(overlay.style.top || '0') + overlay.offsetHeight / 2;
+      const horiz = cx < window.innerWidth / 2 ? 'left' : 'right';
+      const vert = cy < window.innerHeight / 2 ? 'top' : 'bottom';
+      callUiState.miniCorner = `${vert}-${horiz}`;
+      const pad = 20;
+      overlay.style.left = `${horiz === 'left' ? pad : Math.max(pad, window.innerWidth - overlay.offsetWidth - pad)}px`;
+      overlay.style.top = `${vert === 'top' ? pad : Math.max(pad, window.innerHeight - overlay.offsetHeight - pad)}px`;
+    };
+
+    overlay.addEventListener('pointerup', endMiniDrag);
+    overlay.addEventListener('pointercancel', endMiniDrag);
+  }
 }
 
 /* ================= MEDIA, VOICE NOTES & WEBRTC CALLING ================= */
@@ -2084,6 +2366,15 @@ function renderCallOverlay(callState) {
   incomingModal.style.display = 'none';
   if (callState.state === 'IDLE' || !s) {
     activeOverlay.style.display = 'none';
+    activeOverlay.classList.remove('minimized', 'audio-only');
+    activeOverlay.style.left = '';
+    activeOverlay.style.top = '';
+    callUiState.isMinimized = false;
+    callUiState.isSelfExpanded = false;
+    callUiState.showFilters = false;
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {});
+    }
     return;
   }
 
@@ -2103,14 +2394,100 @@ function renderCallOverlay(callState) {
       : 'Initializing...';
   document.getElementById('activeCallStatusLabel').textContent = statusText;
 
-  const showRemoteVideo = s.isVideo && callState.hasRemoteVideo;
-  document.getElementById('callRemoteVideo').style.display = showRemoteVideo ? 'block' : 'none';
-  document.getElementById('callLocalVideo').style.display = s.isVideo && !callState.isVideoOff ? 'block' : 'none';
-  document.getElementById('callAvatarFallback').style.display = showRemoteVideo ? 'none' : 'flex';
+  const miniNameEl = document.getElementById('callMiniName');
+  const miniTimeEl = document.getElementById('callMiniTime');
+  if (miniNameEl) miniNameEl.textContent = peerName;
+  if (miniTimeEl) miniTimeEl.textContent = statusText;
+
+  activeOverlay.classList.toggle('minimized', callUiState.isMinimized);
+  activeOverlay.classList.toggle('audio-only', !s.isVideo);
+  if (callUiState.isMinimized) {
+    const pad = 20;
+    const isLeft = callUiState.miniCorner.includes('left');
+    const isTop = callUiState.miniCorner.includes('top');
+    const w = activeOverlay.offsetWidth || (s.isVideo ? 224 : 264);
+    const h = activeOverlay.offsetHeight || (s.isVideo ? 304 : 92);
+    activeOverlay.style.left = `${isLeft ? pad : Math.max(pad, window.innerWidth - w - pad)}px`;
+    activeOverlay.style.top = `${isTop ? pad : Math.max(pad, window.innerHeight - h - pad)}px`;
+  } else {
+    activeOverlay.style.left = '';
+    activeOverlay.style.top = '';
+  }
+
+  const remoteVidEl = document.getElementById('callRemoteVideo');
+  const localVidEl = document.getElementById('callLocalVideo');
+  const primaryBadge = document.getElementById('callPrimaryBadge');
+  const pipBadge = document.getElementById('callPipBadge');
+  const stageEl = document.getElementById('callStageEl');
+
+  const showRemoteVideo = Boolean(s.isVideo && callState.hasRemoteVideo);
+  const showLocalVideo = Boolean(s.isVideo && !callState.isVideoOff);
+  const swapSelf = Boolean(s.isVideo && callUiState.isSelfExpanded && showLocalVideo);
+
+  if (remoteVidEl && localVidEl) {
+    remoteVidEl.classList.toggle('nc-video-primary', !swapSelf);
+    remoteVidEl.classList.toggle('nc-video-pip', swapSelf);
+    localVidEl.classList.toggle('nc-video-primary', swapSelf);
+    localVidEl.classList.toggle('nc-video-pip', !swapSelf);
+
+    remoteVidEl.style.display = showRemoteVideo ? 'block' : 'none';
+    localVidEl.style.display = (!callUiState.isMinimized || swapSelf) && showLocalVideo ? 'block' : 'none';
+    if (callUiState.isMinimized && showRemoteVideo && !swapSelf) {
+      remoteVidEl.style.display = 'block';
+    }
+
+    const activePipEl = swapSelf ? (showRemoteVideo ? remoteVidEl : null) : (showLocalVideo ? localVidEl : null);
+    if (!callUiState.isMinimized && activePipEl && stageEl) {
+      requestAnimationFrame(() => positionPipInCorner(callUiState.pipCorner, activePipEl, stageEl));
+    }
+    if (primaryBadge) {
+      const showPrimaryBadge = !callUiState.isMinimized && s.isVideo && (swapSelf ? showLocalVideo : showRemoteVideo);
+      primaryBadge.style.display = showPrimaryBadge ? 'inline-flex' : 'none';
+      const activeFilterObj = VIDEO_CALL_FILTERS.find((f) => f.id === (callState.filterId || 'normal'));
+      primaryBadge.textContent = swapSelf
+        ? (activeFilterObj && activeFilterObj.id !== 'normal' ? `You • ${activeFilterObj.name}` : 'You')
+        : peerName;
+    }
+    if (pipBadge) {
+      pipBadge.style.display = !callUiState.isMinimized && Boolean(activePipEl) ? 'inline-flex' : 'none';
+      pipBadge.textContent = swapSelf ? peerName : 'You';
+    }
+  }
+
+  const showingAnyPrimaryVideo = (swapSelf && showLocalVideo) || (!swapSelf && showRemoteVideo);
+  document.getElementById('callAvatarFallback').style.display = showingAnyPrimaryVideo ? 'none' : 'flex';
   document.getElementById('callVideoBtn').style.display = s.isVideo ? 'inline-flex' : 'none';
+
+  const canSysPip = Boolean(s.isVideo && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled);
+  const sysPipBtn = document.getElementById('callSysPipBtn');
+  if (sysPipBtn) sysPipBtn.style.display = canSysPip ? 'inline-flex' : 'none';
+
+  const filterBtn = document.getElementById('callFilterBtn');
+  const topFilterBtn = document.getElementById('callTopFilterBtn');
+  const filterStrip = document.getElementById('callFilterStrip');
+  const activeFilterId = callState.filterId || 'normal';
+  const activeFilterObj = VIDEO_CALL_FILTERS.find((f) => f.id === activeFilterId) || VIDEO_CALL_FILTERS[0];
+  if (filterBtn) {
+    filterBtn.style.display = s.isVideo ? 'inline-flex' : 'none';
+    filterBtn.classList.toggle('active', callUiState.showFilters || activeFilterId !== 'normal');
+  }
+  if (topFilterBtn) {
+    topFilterBtn.style.display = s.isVideo ? 'inline-flex' : 'none';
+    topFilterBtn.classList.toggle('active', callUiState.showFilters || activeFilterId !== 'normal');
+    const lbl = document.getElementById('callTopFilterLabel');
+    if (lbl) lbl.textContent = activeFilterId !== 'normal' ? activeFilterObj.name : 'Filters';
+  }
+  if (filterStrip) {
+    filterStrip.style.display = !callUiState.isMinimized && s.isVideo && callUiState.showFilters ? 'flex' : 'none';
+    filterStrip.querySelectorAll('[data-filter-id]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.filterId === activeFilterId);
+    });
+  }
+
   document.getElementById('activeCallCenterHint').textContent = s.isVideo ? 'Connecting video stream...' : 'Encrypted WebRTC P2P Audio';
 
   document.getElementById('callMuteBtn')?.classList.toggle('active', callState.isMuted);
+  document.getElementById('callMiniMuteBtn')?.classList.toggle('active', callState.isMuted);
   document.getElementById('callVideoBtn')?.classList.toggle('active', callState.isVideoOff);
 }
 

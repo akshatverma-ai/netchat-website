@@ -14,6 +14,17 @@ import { auth, db } from './firebaseClient.js';
 import { notifyIncomingCall, notifyCallEnded } from './notifyService.js';
 import { getWebSettings } from './settingsService.js';
 
+export const VIDEO_CALL_FILTERS = [
+  { id: 'normal', name: 'Normal', swatch: '#CBD5E1', cssFilter: 'none', overlayTint: '' },
+  { id: 'soft_glow', name: 'Soft Glow', swatch: '#FDE68A', cssFilter: 'brightness(1.1) contrast(0.95) saturate(1.1)', overlayTint: 'rgba(255, 228, 196, 0.08)' },
+  { id: 'golden_hour', name: 'Golden Hour', swatch: '#F59E0B', cssFilter: 'brightness(1.06) contrast(1.05) saturate(1.22) sepia(0.24)', overlayTint: 'rgba(245, 158, 11, 0.12)' },
+  { id: 'cool_breeze', name: 'Cool Breeze', swatch: '#38BDF8', cssFilter: 'brightness(1.05) contrast(1.06) saturate(1.06) hue-rotate(8deg)', overlayTint: 'rgba(56, 189, 248, 0.10)' },
+  { id: 'studio_light', name: 'Studio Light', swatch: '#E2E8F0', cssFilter: 'brightness(1.12) contrast(1.12) saturate(1.08)', overlayTint: '' },
+  { id: 'rose_tint', name: 'Rose Tint', swatch: '#F472B6', cssFilter: 'brightness(1.07) contrast(0.97) saturate(1.08)', overlayTint: 'rgba(244, 114, 182, 0.13)' },
+  { id: 'vintage_film', name: 'Vintage Film', swatch: '#D97706', cssFilter: 'brightness(1.04) contrast(0.88) saturate(0.82) sepia(0.35)', overlayTint: 'rgba(217, 119, 6, 0.09)' },
+  { id: 'noir_bw', name: 'Noir B&W', swatch: '#334155', cssFilter: 'grayscale(1) contrast(1.28) brightness(1.03)', overlayTint: '' },
+];
+
 const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
@@ -111,11 +122,17 @@ export class WebRtcCallController {
     this.callDurationSec = 0;
 
     this.pc = null;
+    this.rawCameraStream = null;
     this.localStream = null;
     this.remoteStream = null;
     this.localVideoEl = null;
     this.remoteVideoEl = null;
     this.remoteAudioEl = null;
+    this.filterId = 'normal';
+    this.filterCanvas = null;
+    this.filterSourceVideo = null;
+    this.filterStream = null;
+    this.filterRafId = null;
 
     this.remoteDescSet = false;
     this.queuedIceCandidates = [];
@@ -354,7 +371,7 @@ export class WebRtcCallController {
     this.seenCandidates.clear();
 
     try {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
+      this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
@@ -366,7 +383,7 @@ export class WebRtcCallController {
       if (isVideo) {
         // Fallback to audio-only capture if laptop lacks webcam or camera permission denied
         this.isVideoOff = true;
-        this.localStream = await navigator.mediaDevices.getUserMedia({
+        this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         });
@@ -374,6 +391,8 @@ export class WebRtcCallController {
         throw err;
       }
     }
+
+    this.localStream = new MediaStream(this.rawCameraStream.getTracks());
 
     if (this.localVideoEl && this.localStream) {
       this.localVideoEl.srcObject = this.localStream;
@@ -607,10 +626,123 @@ export class WebRtcCallController {
 
   toggleVideo() {
     this.isVideoOff = !this.isVideoOff;
+    this.rawCameraStream?.getVideoTracks().forEach((t) => {
+      t.enabled = !this.isVideoOff;
+    });
     this.localStream?.getVideoTracks().forEach((t) => {
       t.enabled = !this.isVideoOff;
     });
     this.emit();
+  }
+
+  stopFilterPipeline() {
+    if (this.filterRafId) {
+      cancelAnimationFrame(this.filterRafId);
+      this.filterRafId = null;
+    }
+    if (this.filterStream) {
+      this.filterStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+      this.filterStream = null;
+    }
+    if (this.filterSourceVideo) {
+      try {
+        this.filterSourceVideo.pause();
+        this.filterSourceVideo.srcObject = null;
+      } catch {}
+      this.filterSourceVideo = null;
+    }
+    this.filterCanvas = null;
+  }
+
+  async setVideoFilter(nextFilterId) {
+    const preset = VIDEO_CALL_FILTERS.find((f) => f.id === nextFilterId) || VIDEO_CALL_FILTERS[0];
+    this.filterId = preset.id;
+
+    const rawVideoTrack = this.rawCameraStream?.getVideoTracks()?.[0];
+    if (!rawVideoTrack) {
+      this.emit();
+      return;
+    }
+
+    if (preset.id === 'normal') {
+      this.stopFilterPipeline();
+      rawVideoTrack.enabled = !this.isVideoOff;
+      await this.replaceOutgoingVideoTrack(rawVideoTrack);
+      this.emit();
+      return;
+    }
+
+    try {
+      this.stopFilterPipeline();
+      const srcVideo = document.createElement('video');
+      srcVideo.muted = true;
+      srcVideo.playsInline = true;
+      srcVideo.autoplay = true;
+      srcVideo.srcObject = new MediaStream([rawVideoTrack]);
+      await srcVideo.play().catch(() => {});
+
+      const settings = rawVideoTrack.getSettings?.() || {};
+      const width = settings.width || srcVideo.videoWidth || 640;
+      const height = settings.height || srcVideo.videoHeight || 480;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      this.filterSourceVideo = srcVideo;
+      this.filterCanvas = canvas;
+
+      let lastDrawMs = 0;
+      const drawFrame = (ts) => {
+        if (!this.filterCanvas || this.filterId === 'normal') return;
+        if (ts - lastDrawMs >= 32) {
+          lastDrawMs = ts;
+          const active = VIDEO_CALL_FILTERS.find((f) => f.id === this.filterId) || preset;
+          if (srcVideo.readyState >= 2 && ctx) {
+            if (canvas.width !== (srcVideo.videoWidth || width) && srcVideo.videoWidth > 0) {
+              canvas.width = srcVideo.videoWidth;
+              canvas.height = srcVideo.videoHeight;
+            }
+            ctx.save();
+            ctx.filter = active.cssFilter || 'none';
+            ctx.drawImage(srcVideo, 0, 0, canvas.width, canvas.height);
+            ctx.filter = 'none';
+            if (active.overlayTint) {
+              ctx.fillStyle = active.overlayTint;
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            ctx.restore();
+          }
+        }
+        this.filterRafId = requestAnimationFrame(drawFrame);
+      };
+      this.filterRafId = requestAnimationFrame(drawFrame);
+
+      this.filterStream = canvas.captureStream(30);
+      const outTrack = this.filterStream.getVideoTracks()[0];
+      if (outTrack) {
+        outTrack.enabled = !this.isVideoOff;
+        await this.replaceOutgoingVideoTrack(outTrack);
+      }
+    } catch (err) {
+      console.warn('[NetchatCall] Filter activation error:', err?.message);
+    }
+    this.emit();
+  }
+
+  async replaceOutgoingVideoTrack(newVideoTrack) {
+    const audioTracks = this.rawCameraStream?.getAudioTracks() || [];
+    this.localStream = new MediaStream([...audioTracks, newVideoTrack]);
+    if (this.localVideoEl) {
+      this.localVideoEl.srcObject = this.localStream;
+    }
+    if (this.pc) {
+      const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+      if (videoSender) {
+        await videoSender.replaceTrack(newVideoTrack).catch(() => {});
+      }
+    }
   }
 
   startRingingTimeout(isCaller) {
@@ -641,6 +773,11 @@ export class WebRtcCallController {
   }
 
   closeMediaAndPc() {
+    this.stopFilterPipeline();
+    if (this.rawCameraStream) {
+      this.rawCameraStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+      this.rawCameraStream = null;
+    }
     if (this.localStream) {
       this.localStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
       this.localStream = null;
@@ -676,6 +813,7 @@ export class WebRtcCallController {
     this.callDurationSec = 0;
     this.isMuted = false;
     this.isVideoOff = false;
+    this.filterId = 'normal';
     this.remoteDescSet = false;
     this.queuedIceCandidates = [];
     this.seenCandidates.clear();
@@ -688,6 +826,7 @@ export class WebRtcCallController {
       session: this.session,
       isMuted: this.isMuted,
       isVideoOff: this.isVideoOff,
+      filterId: this.filterId,
       durationSec: this.callDurationSec,
       hasRemoteVideo: Boolean(this.remoteStream?.getVideoTracks().length),
       notice,
