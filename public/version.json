@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.9",
-  "versionCode": 30,
+  "versionName": "1.3.0",
+  "versionCode": 31,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-04",
+  "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23181095,
-  "sha256": "CC6C61EE195F1F7341BF40B1D0987B00E1EC331B6D3FA299E423A5D9275AA8A0",
-  "releaseNotes": "• Official Release v1.2.9 (Build 30)\n• Full WhatsApp-style Settings & Profile Hub with inline Name, About, & Photo editing\n• Account & Privacy: Last Seen, Photo Visibility, Read Receipts, Blocked Contacts + Unblock, and Biometric App Lock\n• Chats: Live Pastel/Lavender/Mint/Dark Glass Themes, Font Size scaling, Enter Key Sends, Gallery Media Visibility, JSON/TXT Chat Export, and Clear Chats\n• Notifications & Calls: Conversation Tones, Custom Vibrate, Heads-Up Popup toggle, Ringtone Picker, Low Data Calls, and Notification Troubleshooter\n• Storage Manager: Live device usage breakdown, Cache Cleaner, and Mobile/Wi-Fi Media Auto-Download rules",
+  "apkSizeBytes": 23197484,
+  "sha256": "A9E7FDB290DF9186F7065F5A11DC19BB9FBF78FD6D0C2991AAD6558370D4848F",
+  "releaseNotes": "• Official Release v1.3.0 (Build 31)\n• Large-File Media Engine (up to 2 GB): Direct 3 MiB chunked streaming upload & 206 Partial Content HTTP Range playback for HD videos and large PDFs\n• WhatsApp-Style Media Bubbles: Real video frame thumbnails + duration + file size, crisp PDF/Document cards with Open & Save to Downloads/Netchat\n• Multi-Contact Forwarding & External App Share: Zero-copy instant forwarding to multiple Netchat chats + native system share sheet on every photo, video, PDF, and text\n• Signed Release APK (22.1 MB) with resumable OTA updates",
   "isMandatory": false
 }
