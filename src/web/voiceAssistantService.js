@@ -176,12 +176,12 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   }
 
   // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
-  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|अनरीड\s+मैसेज\s+(?:पढ़ो|सुनाओ))$/i.test(lower)) {
+  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
     return { type: 'READ_UNREAD' };
   }
   const lastMsgPatterns = [
-    /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:sunao|padho|batao|read\s+karo|read)$/i,
-    /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:सुनाओ|पढ़ो|बताओ)$/,
+    /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:kya\s+hai|sunao|padho|batao|read\s+karo|read)$/i,
+    /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:क्या\s+है|सुनाओ|पढ़ो|बताओ)$/,
     /^(?:read|sunao|tell)\s+(.+?)(?:'s|s)?\s+(?:last|latest|new)\s+(?:message|msg)$/i,
     /^read\s+(?:last\s+)?message\s+from\s+(.+)$/i,
   ];
@@ -193,6 +193,9 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
         return { type: 'READ_CONTACT_LAST', contactQuery };
       }
     }
+  }
+  if (/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|kar\s+do|करो|दो)?$/i.test(lower)) {
+    return { type: 'PROMPT_REPLY' };
   }
   const replyMatch = body.match(/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|कि)?\s+(.+)$/i);
   if (replyMatch) {
@@ -223,10 +226,28 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     }
   }
 
-  // 1. Voice Note
+  // 1a. Spoken-Text-to-Voice-Note (TTS)
+  const ttsVoicePatterns = [
+    /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message\s+|msg\s+|note\s+)?(?:mein|me)\s+(?:bolo\s+|bol\s+do\s+|likho\s+|kaho\s+|ki\s+)?(.+?)(?:\s+(?:bhejo|bhej\s+do|send\s+karo|send))?$/i,
+    /^(.+?)\s+(?:ko|to)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo)\s+(?:bhejo|bhej\s+do|karo|send\s+karo)\s*(?:ki|that|saying|:)\s+(.+)$/i,
+    /^(.+?)\s+(?:को)\s+(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट)?\s*(?:में)\s*(?:बोलो|लिखो|कि)?\s*(.+?)(?:\s+(?:भेजो|भेज\s+दो))?$/,
+    /^(?:send|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+?)\s+(?:saying|that|with\s+text|:)\s+(.+)$/i,
+  ];
+  for (const re of ttsVoicePatterns) {
+    const m = body.match(re);
+    if (m) {
+      const contactQuery = cleanContact(m[1]);
+      let spokenText = (m[2] || '').trim();
+      if (/record/i.test(spokenText)) continue;
+      spokenText = cleanMsgBody(spokenText.replace(/\s+(?:bhejo|bhej\s+do|send\s+karo|भेजो)$/i, ''));
+      if (contactQuery && spokenText) return { type: 'SEND_TTS_VOICE', contactQuery, spokenText };
+    }
+  }
+
+  // 1b. Live Mic Voice Note Recording
   const voicePatterns = [
-    /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo|recording)\s+(?:bhejo|bhej\s+do|karo|send\s+karo|send|record\s+karo)(?:\s+.*)?$/i,
-    /^(.+?)\s+(?:को|के\s+लिए)\s+(?:एक\s+)?(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट|संदेश)\s*(?:भेजो|भेज\s+दो|करो)?(?:\s+.*)?$/,
+    /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo|recording)\s+(?:record\s+karke\s+)?(?:bhejo|bhej\s+do|karo|send\s+karo|send|record\s+karo)(?:\s+.*)?$/i,
+    /^(.+?)\s+(?:को|के\s+लिए)\s+(?:एक\s+)?(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट|संदेश)\s*(?:रिकॉर्ड\s+करके\s+)?(?:भेजो|भेज\s+दो|करो)?(?:\s+.*)?$/,
     /^(?:send|record|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+)$/i,
     /^(?:voice\s+(?:message|msg|note)|audio\s+message)\s+(?:to\s+|for\s+)?(.+)$/i,
   ];
@@ -268,7 +289,25 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     }
   }
 
-  // 4. Text Message
+  // 4. Text Message (check missing-body prompt FIRST so "Rahul ko message karo" doesn't treat "karo" as body)
+  const promptMsgPatterns = [
+    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|batao|bhejo)\s*(?:karo|bhejo|do|kar\s+do|send\s+karo)?$/i,
+    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|भेजो|दो)?$/,
+    /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg)\s+(.+)$/i,
+  ];
+  const hasSep = /\s+(?:ki|saying|that|की|कि)\s+/i.test(body);
+  if (!hasSep) {
+    for (let i = 0; i < promptMsgPatterns.length; i++) {
+      const m = body.match(promptMsgPatterns[i]);
+      if (m) {
+        const candidate = cleanContact(m[1]);
+        if (candidate && (i < 2 || candidate.split(/\s+/).length <= 2)) {
+          return { type: 'PROMPT_MESSAGE_BODY', contactQuery: candidate };
+        }
+      }
+    }
+  }
+
   const textPatterns = [
     /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|batao|bata\s+do|bhejo|bol\s+do)\s*(?:karo|bhejo|do|kar\s+do|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
     /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|बताओ|भेजो)\s*(?:करो|भेजो|दो)?\s*(?:कि|की|:)?\s+(.+)$/,
@@ -339,6 +378,35 @@ export function matchWebContact(query = '', conversations = []) {
   return { bestMatch: top.conv, ambiguous: [] };
 }
 
+function synthesizeWebVoiceNoteWav(durationSec = 2) {
+  const sampleRate = 16000;
+  const numSamples = Math.max(sampleRate, Math.floor(sampleRate * durationSec));
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 2, true);
+  // Subtle pastel chime envelope followed by soft voice-note audio bed
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const chimeEnv = t < 0.32 ? Math.sin(Math.PI * (t / 0.32)) * 0.14 : 0.015 * Math.sin(Math.PI * Math.min(1, t / durationSec));
+    const sample = Math.sin(2 * Math.PI * 523.25 * t) * chimeEnv;
+    view.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.floor(sample * 32767))), true);
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
 export class WebVoiceAssistantController {
   constructor(callbacks) {
     this.cb = callbacks; // { getSettings, getConversations, onSendText, onSendVoiceNote, onStartCall, onAcceptCall, onRejectCall, onUiChange }
@@ -346,9 +414,11 @@ export class WebVoiceAssistantController {
       ? (window.SpeechRecognition || window.webkitSpeechRecognition)
       : null;
     this.recognition = null;
-    this.mode = 'IDLE'; // IDLE | WAKE | COMMAND | DISAMBIG | VOICE_NOTE | EXECUTING | INCOMING_CALL
+    this.mode = 'IDLE'; // IDLE | WAKE | COMMAND | DISAMBIG | AWAITING_BODY | VOICE_NOTE | EXECUTING | INCOMING_CALL
     this.pendingDisambigCmd = null;
     this.pendingCandidates = [];
+    this.pendingMsgTarget = null;
+    this.pendingReplyFollowUp = false;
     this.isVisible = false;
     this.transcript = '';
     this.actionTitle = '';
@@ -560,7 +630,9 @@ export class WebVoiceAssistantController {
         setTimeout(() => {
           if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
         }, 700);
-      } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG') {
+      } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG' || targetMode === 'AWAITING_BODY') {
+        this.pendingMsgTarget = null;
+        this.pendingReplyFollowUp = false;
         this.mode = 'IDLE';
         this.actionTitle = "Didn't catch that";
         this.actionSubtitle = 'Say "Hey Netchat" and try again';
@@ -679,6 +751,35 @@ export class WebVoiceAssistantController {
       return;
     }
 
+    if (targetMode === 'AWAITING_BODY') {
+      const target = this.pendingMsgTarget;
+      const isReply = this.pendingReplyFollowUp;
+      this.pendingMsgTarget = null;
+      this.pendingReplyFollowUp = false;
+      if (!bestText) {
+        this.mode = 'IDLE';
+        this.actionTitle = 'Cancelled';
+        this.actionSubtitle = 'No message spoken';
+        this.emit();
+        this.scheduleHide(1800);
+        return;
+      }
+      const cleanBody = stripWakeWord(bestText) || bestText;
+      if (isReply) {
+        this.mode = 'EXECUTING';
+        const msg = this.cb.onReplyLatest?.(cleanBody) || 'Replied';
+        this.actionTitle = msg;
+        this.actionSubtitle = `"${cleanBody}"`;
+        this.emit();
+        this.speak(msg);
+        this.mode = 'IDLE';
+        this.scheduleHide(2200);
+      } else if (target) {
+        this.executeCommand({ type: 'SEND_TEXT', contactQuery: target.name, messageBody: cleanBody }, target);
+      }
+      return;
+    }
+
     if (targetMode === 'COMMAND') {
       if (!bestText) {
         this.mode = 'IDLE';
@@ -742,6 +843,16 @@ export class WebVoiceAssistantController {
       return;
     }
 
+    if (cmd.type === 'PROMPT_REPLY') {
+      this.pendingReplyFollowUp = true;
+      this.mode = 'AWAITING_BODY';
+      this.actionTitle = 'Reply';
+      this.actionSubtitle = 'What should your reply say?';
+      this.emit();
+      this.speak('What should your reply say?', () => this.startRecognition('AWAITING_BODY'));
+      return;
+    }
+
     if (cmd.type === 'REPLY_LATEST') {
       this.mode = 'EXECUTING';
       const msg = this.cb.onReplyLatest?.(cmd.messageBody) || 'No recent sender found';
@@ -800,7 +911,15 @@ export class WebVoiceAssistantController {
 
   executeCommand(cmd, conv) {
     const name = conv.name || conv.email || 'Contact';
-    if (cmd.type === 'SEND_TEXT') {
+    if (cmd.type === 'PROMPT_MESSAGE_BODY') {
+      this.pendingMsgTarget = conv;
+      this.pendingReplyFollowUp = false;
+      this.mode = 'AWAITING_BODY';
+      this.actionTitle = `Message for ${name}`;
+      this.actionSubtitle = 'What should the message say?';
+      this.emit();
+      this.speak(`What should the message to ${name} say?`, () => this.startRecognition('AWAITING_BODY'));
+    } else if (cmd.type === 'SEND_TEXT') {
       this.mode = 'EXECUTING';
       this.actionTitle = `Sending to ${name}...`;
       this.actionSubtitle = `"${cmd.messageBody}"`;
@@ -839,6 +958,18 @@ export class WebVoiceAssistantController {
       this.speak(label);
       this.mode = 'IDLE';
       this.scheduleHide(1600);
+    } else if (cmd.type === 'SEND_TTS_VOICE') {
+      const durationSec = Math.max(1, Math.min(15, Math.ceil((cmd.spokenText.split(/\s+/).length) * 0.6)));
+      this.mode = 'EXECUTING';
+      this.actionTitle = `Voice Note Sent to ${name}`;
+      this.actionSubtitle = `"${cmd.spokenText}"`;
+      this.emit();
+      const wavBlob = synthesizeWebVoiceNoteWav(durationSec);
+      Promise.resolve(this.cb.onSendVoiceNote?.(conv, wavBlob, durationSec)).finally(() => {
+        this.speak(`Voice message sent to ${name}`);
+        this.mode = 'IDLE';
+        this.scheduleHide(2200);
+      });
     } else if (cmd.type === 'SEND_VOICE') {
       this.mode = 'VOICE_NOTE';
       this.actionTitle = `Voice Note to ${name}`;

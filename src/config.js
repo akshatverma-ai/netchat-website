@@ -6,7 +6,7 @@ export const appConfig = {
   versionCode: 35,
   releaseDate: "December 5, 2026",
   apkSizeFormatted: "22.2 MB",
-  apkSizeBytes: 23248964,
+  apkSizeBytes: 23265361,
   minAndroid: "Android 8.0+ (API 26)",
   targetAndroid: "Android 15 (API 35)",
   packageName: "com.netchat.app",

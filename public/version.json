@@ -4,8 +4,8 @@
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23248964,
-  "sha256": "2C63B83C614C6A47573E2A89A93D2A7CF71BDEE2F01CAF09DA352DD78B62ABD7",
-  "releaseNotes": "• Official Release v2.1.1 (Build 35)\n• Zero-Clutter \"Hey Siri\"-Style Hands-Free Voice Mode: Clean Chats top bar (no mic button!) powered by Settings -> Hey Netchat\n• Always-On Background & Lock-Screen Wake Service: Listens for \"Hey Netchat\" / \"हे नेटचैट\" even with screen off, wakes the lock screen, chimes softly & glides in the glowing Pastel Glass Waveform Pill\n• Full-App Bilingual Control (Hindi + Hinglish + English): Read unread or last messages aloud, reply to latest sender, control active call speaker/mute/camera/cut, open any chat/tab/filter, and switch Dark/Pastel themes or Blue Ticks by voice",
+  "apkSizeBytes": 23265361,
+  "sha256": "B52E757AADA5B12F4EEF4AF0BE6510B307E7B89526EAC8453277AF1D9C7902E7",
+  "releaseNotes": "• Official Release v2.1.1 (Build 35)\n• Zero-Clutter \"Hey Siri\"-Style Hands-Free Voice AI: Clean Chats top bar (no mic button!) powered by Settings -> Hey Netchat Always-On Mode\n• Always-On Wake & Lock-Screen Wake Service: Detects \"Hey Netchat\" / \"हे नेटचैट\" even when locked/off, wakes display, plays chime, supports multi-turn follow-ups & barge-in\n• Spoken-Text-to-Voice-Note (TTS synthesizeToFile) & Live Mic Recording: Render \"Rahul ko voice mein Hi bhejo\" into playable voice bubbles or record audio notes with 1.8s silence detection\n• Full-App Bilingual Control (Hindi + Hinglish + English): Read unread/last messages, reply, control calls & incoming Pick-Up/Cut, navigate tabs/chats, switch themes & Read Receipts",
   "isMandatory": false
 }

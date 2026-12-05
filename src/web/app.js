@@ -2359,7 +2359,7 @@ function renderVoiceAssistantPill(vState) {
     return;
   }
 
-  const eqHtml = ['COMMAND', 'DISAMBIG', 'VOICE_NOTE', 'INCOMING_CALL'].includes(vState.mode)
+  const eqHtml = ['COMMAND', 'DISAMBIG', 'AWAITING_BODY', 'VOICE_NOTE', 'INCOMING_CALL'].includes(vState.mode)
     ? '<div class="nc-voice-eq"><span></span><span></span><span></span><span></span><span></span></div>'
     : '';
   const candidatesHtml = Array.isArray(vState.candidates) && vState.candidates.length
