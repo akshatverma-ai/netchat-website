@@ -30,6 +30,7 @@ import {
   formatFileSize,
 } from './mediaService.js';
 import { WebRtcCallController, VIDEO_CALL_FILTERS } from './webrtcCallService.js';
+import { WebVoiceAssistantController } from './voiceAssistantService.js';
 import { getWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
@@ -42,6 +43,8 @@ let currentUser = null;
 let userDocProfile = null;
 let store = null;
 let callController = null;
+let voiceController = null;
+let lastAnnouncedIncomingCallId = null;
 let typingUnsub = null;
 let typingTimeout = null;
 
@@ -458,6 +461,9 @@ function renderWorkspaceSkeleton() {
       </div>
     </div>
 
+    <!-- Floating "Hey Netchat" Bilingual Voice Assistant Pill -->
+    <div id="voiceAssistantPill" class="nc-voice-pill" style="display:none;"></div>
+
     <!-- Incoming Call Modal (IncomingCallDialog.kt) -->
     <div id="incomingCallModal" class="nc-modal-backdrop" style="display:none;">
       <div class="nc-modal" style="text-align:center;">
@@ -620,6 +626,11 @@ function renderChatsTabScreen(host) {
           </svg>
           <input type="text" id="chatSearchInput" class="nc-search-input" value="${escapeHtml(appState.searchQuery)}" placeholder="Search chats, messages, people...">
         </div>
+        <button type="button" id="voiceMicOrbBtn" class="nc-voice-orb" title="Hey Netchat Voice Assistant">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
         <button type="button" id="chatsTuneBtn" class="nc-tune-btn" title="Start New Chat">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
@@ -653,7 +664,9 @@ function renderChatsTabScreen(host) {
     appState.searchQuery = e.target.value || '';
     renderChatList();
   });
+  document.getElementById('voiceMicOrbBtn')?.addEventListener('click', () => voiceController?.activateManually());
   document.getElementById('chatsTuneBtn')?.addEventListener('click', openNewChatModal);
+  updateVoiceOrbState();
   document.getElementById('chatsFabBtn')?.addEventListener('click', openNewChatModal);
   host.querySelectorAll('[data-chat-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1029,6 +1042,10 @@ function renderProfileTabScreen(host) {
     closeAppModal,
     showToast,
     switchTab,
+    onVoiceSettingsChanged: () => {
+      voiceController?.refreshPassiveWake();
+      updateVoiceOrbState();
+    },
     onProfileUpdated: (updated) => {
       userDocProfile = { ...(userDocProfile || {}), ...updated };
       if (updated.photoURL && currentUser) {
@@ -2328,6 +2345,67 @@ function renderMessages() {
   }
 }
 
+/* ================= VOICE ASSISTANT UI PILL & ORB ================= */
+function updateVoiceOrbState() {
+  const orb = document.getElementById('voiceMicOrbBtn');
+  if (!orb) return;
+  const s = getWebSettings(currentUser?.uid);
+  const mode = voiceController?.mode || 'IDLE';
+  const listening = mode === 'COMMAND' || mode === 'DISAMBIG' || mode === 'VOICE_NOTE' || mode === 'INCOMING_CALL';
+  orb.classList.toggle('listening', listening);
+  orb.classList.toggle('wake-ready', !listening && Boolean(s.voiceWakeWordEnabled));
+}
+
+function renderVoiceAssistantPill(vState) {
+  updateVoiceOrbState();
+  const pill = document.getElementById('voiceAssistantPill');
+  if (!pill) return;
+  if (!vState?.isVisible) {
+    pill.style.display = 'none';
+    pill.innerHTML = '';
+    return;
+  }
+
+  const eqHtml = ['COMMAND', 'DISAMBIG', 'VOICE_NOTE', 'INCOMING_CALL'].includes(vState.mode)
+    ? '<div class="nc-voice-eq"><span></span><span></span><span></span><span></span><span></span></div>'
+    : '';
+  const candidatesHtml = Array.isArray(vState.candidates) && vState.candidates.length
+    ? `<div class="nc-voice-candidates">
+        ${vState.candidates
+          .map((c, idx) => `<button type="button" class="nc-voice-chip" data-voice-pick="${idx}">${escapeHtml(c.name || c.email || 'Contact')}</button>`)
+          .join('')}
+       </div>`
+    : '';
+
+  pill.style.display = 'flex';
+  pill.innerHTML = `
+    <div class="nc-voice-pill-top">
+      <div class="nc-voice-orb wake-ready" style="width:38px;height:38px;cursor:default;">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        </svg>
+      </div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:14px;font-weight:700;color:var(--nc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(vState.actionTitle || 'Hey Netchat')}</div>
+        ${vState.actionSubtitle ? `<div style="font-size:12px;font-weight:600;color:var(--nc-purple);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(vState.actionSubtitle)}</div>` : ''}
+      </div>
+      ${eqHtml}
+      <button type="button" id="voicePillCancelBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-error);">Cancel</button>
+    </div>
+    ${vState.transcript ? `<div class="nc-voice-transcript">"${escapeHtml(vState.transcript)}"</div>` : ''}
+    ${candidatesHtml}
+  `;
+
+  document.getElementById('voicePillCancelBtn')?.addEventListener('click', () => voiceController?.cancel());
+  pill.querySelectorAll('[data-voice-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.voicePick);
+      const chosen = vState.candidates?.[idx];
+      if (chosen) voiceController?.pickCandidate(chosen);
+    });
+  });
+}
+
 /* ================= CALL OVERLAY RENDERING ================= */
 function renderCallOverlay(callState) {
   appState.call = callState;
@@ -2360,9 +2438,21 @@ function renderCallOverlay(callState) {
     document.getElementById('incomingCallAvatar').textContent = (s.callerName?.[0] || 'C').toUpperCase();
     document.getElementById('incomingCallName').textContent = s.callerName;
     document.getElementById('incomingCallSubtitle').textContent = s.isVideo ? 'Incoming Video Call...' : 'Incoming Voice Call...';
+    if (s.callId && lastAnnouncedIncomingCallId !== s.callId) {
+      lastAnnouncedIncomingCallId = s.callId;
+      voiceController?.onIncomingCallRinging(
+        s.callerName || s.callerEmail || 'Netchat Contact',
+        Boolean(s.isVideo),
+        callController?.tonePlayer
+      );
+    }
     return;
   }
 
+  if (lastAnnouncedIncomingCallId) {
+    lastAnnouncedIncomingCallId = null;
+    voiceController?.onIncomingCallEnded();
+  }
   incomingModal.style.display = 'none';
   if (callState.state === 'IDLE' || !s) {
     activeOverlay.style.display = 'none';
@@ -2513,6 +2603,8 @@ window.addEventListener('beforeunload', () => {
     store = null;
     callController?.destroy();
     callController = null;
+    voiceController?.cancel();
+    voiceController = null;
     if (typingUnsub) {
       typingUnsub();
       typingUnsub = null;
@@ -2577,7 +2669,36 @@ window.addEventListener('beforeunload', () => {
     callController = new WebRtcCallController(user.uid, renderCallOverlay);
     callController.startListeningForIncomingCalls();
 
+    voiceController = new WebVoiceAssistantController({
+      getSettings: () => getWebSettings(currentUser?.uid),
+      getConversations: () => appState.conversations || [],
+      onSendText: async (conv, text) => {
+        await sendTextMessage({
+          chatId: conv.chatId,
+          recipientUid: conv.peerUid,
+          text,
+        });
+      },
+      onSendVoiceNote: async (conv, blob, durationSec) => {
+        const wavFile = await convertAudioBlobToWav(blob);
+        await handleFileUploadWithVoiceDuration(conv.peerUid, wavFile, durationSec);
+      },
+      onStartCall: async (conv, isVideo) => {
+        await callController?.startOutgoingCall({
+          peerUid: conv.peerUid,
+          peerName: conv.name,
+          peerEmail: conv.email,
+          isVideo,
+        });
+      },
+      onAcceptCall: () => callController?.acceptIncomingCall(),
+      onRejectCall: () => callController?.rejectIncomingCall(),
+      onUiChange: renderVoiceAssistantPill,
+    });
+
     renderWorkspaceSkeleton();
+    voiceController.refreshPassiveWake();
+    updateVoiceOrbState();
 
     store = new NetchatWebStore(user.uid, (next) => {
       appState.conversations = next.conversations;

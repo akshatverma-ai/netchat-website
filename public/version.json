@@ -1,11 +1,11 @@
 {
-  "versionName": "1.3.1",
-  "versionCode": 32,
+  "versionName": "2.1.0",
+  "versionCode": 34,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23213903,
-  "sha256": "5EF23C2B03B335151A538024C2C0A7D192486DAB32AA3355856A968DE0206183",
-  "releaseNotes": "• Official Release v1.3.1 (Build 32)\n• WhatsApp-Style Floating Video Calls & System PiP: Minimize calls into a draggable corner mini window to keep chatting, or press Home for Android Picture-in-Picture\n• Tap-to-Swap Self-View & 4-Corner Drag: Drag self-view smoothly to any corner or tap to swap full-screen with peer badge\n• Real-Time Live Camera Filters (✨): Apply Soft Glow, Golden Hour, Cool Breeze, Studio Light, Rose Tint, Vintage Film & Noir B&W directly to outgoing WebRTC video\n• Signed Release APK (22.1 MB) with resumable OTA updates",
+  "apkSizeBytes": 23248903,
+  "sha256": "BD6F08E08987AA2F2BF6529EE6828AD68FC06CAC1F5F27F178305F5A4708D1B2",
+  "releaseNotes": "• Official Release v2.1.0 (Build 34)\n• Hands-Free \"Hey Netchat\" Bilingual Voice Assistant (Hindi + Hinglish + English): Send texts (\"Rahul ko message karo ki main 10 minute mein aa raha hoon\"), record auto-silence voice notes, and start audio/video calls hands-free\n• Pastel Glass Mic Orb & Floating Waveform Pill: Live audio equalizer bars, real-time speech transcript, smart contact disambiguation, and instant Cancel button\n• Incoming Call Caller-Name Announcer & Voice Answer/Reject: Ducks ringtone to announce the caller and lets you say \"Pick up\" / \"Call uthao\" or \"Cut karo\" while ringing\n• Android Lock-Screen & Assistant Shortcuts (actions.intent.SEND_MESSAGE / START_CALL)",
   "isMandatory": false
 }

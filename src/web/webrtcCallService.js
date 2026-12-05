@@ -93,6 +93,14 @@ class WebTonePlayer {
     this.playPattern([440, 480], 700, 1800);
   }
 
+  pauseTemporarily(durationMs = 3500) {
+    if (!this.ctx && !this.intervalId) return;
+    this.stop();
+    setTimeout(() => {
+      // Caller controller decides if still ringing via resume if needed
+    }, durationMs);
+  }
+
   stop() {
     if (this.intervalId) {
       clearInterval(this.intervalId);

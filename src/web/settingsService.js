@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '1.3.1';
-const CURRENT_APP_VERSION_CODE = 32;
+const CURRENT_APP_VERSION_NAME = '2.1.0';
+const CURRENT_APP_VERSION_CODE = 34;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -30,6 +30,12 @@ export const DEFAULT_WEB_SETTINGS = {
   // Storage & Auto-Download
   autoDownloadMobile: { photos: true, videos: false, audio: true, documents: false },
   autoDownloadWifi: { photos: true, videos: true, audio: true, documents: true },
+
+  // Hey Netchat Bilingual Voice Assistant
+  voiceWakeWordEnabled: false,
+  announceIncomingCaller: true,
+  voiceCallAnswerEnabled: true,
+  voiceAssistantLanguage: 'Auto Bilingual (Hindi + English)',
 };
 
 function storageKey(uid) {
