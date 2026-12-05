@@ -1,11 +1,11 @@
 {
-  "versionName": "2.3.0",
-  "versionCode": 39,
+  "versionName": "2.3.1",
+  "versionCode": 40,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23281733,
-  "sha256": "0E80EF01B5061287F2D71A1E59F9ECFA96CE2507A827ECD57598BD7D08202383",
-  "releaseNotes": "• Official Release v2.3.0 (Build 39)\n• Ultra-Fast <400ms \"Hey Netchat\" Brain: Direct Cloudflare Worker edge AI (@cf/meta/llama-3.1-8b-instruct-fast) + cached Firebase Auth tokens & zero Vercel relay latency\n• Full-App Voice Actions: Send messages, translate Hindi/Hinglish <-> English before sending, delete your last sent message, open any chat or tab (Calls, Updates, Settings, Unread, Groups), toggle themes/read receipts, and control audio/video calls\n• Context-Aware & Gemini-Level Multi-Turn Q&A: Knows currently open chat, recent messages, and 6-turn conversation memory in Hindi, Hinglish & English with 6s follow-up listening\n• Zero-Drop Bilingual Speech Capture: 3.2s pause tolerance with single-breath wake+command processing",
+  "apkSizeBytes": 23281739,
+  "sha256": "3353453388F8C0B85728BB58D6A794950A11619BA3F6B2C81C5A16607C767ACD",
+  "releaseNotes": "• Official Release v2.3.1 (Build 40)\n• Instant <100ms On-Device App Actions: Send messages, TTS voice notes, delete your last sent message, open any chat or tab, place/cut calls, and check Date/Time/Battery/Unread directly on-device with zero network blocking\n• Resilient Cloudflare Worker AI Brain Fix: Replaced deprecated llama-3.1-8b-instruct with @cf/meta/llama-3.1-8b-instruct-fast & @cf/meta/llama-3.3-70b-instruct-fp8-fast + strict JSON schema + real-time IST clock injection + zero-key OpenAI fallback\n• Accurate Translation & Multi-Turn Q&A: Seamless Hindi/Hinglish <-> English translate-before-send and intelligent bilingual Q&A in <1s",
   "isMandatory": false
 }

@@ -219,8 +219,30 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     return { type: 'CALL_CONTROL', action: 'END_CALL' };
   }
 
+  // 0b2. Local Date, Time, Battery, Delete Last Message
+  if (/\b(?:date|tarikh|tareekh|taarik)\b/i.test(lower) && /\b(?:aaj|today|kya|what|kaun|current|batao)\b/i.test(lower)) {
+    return { type: 'LOCAL_DATE' };
+  }
+  if (/^(?:aaj\s+kaun\s*sa\s+din\s+hai|what\s+day\s+is\s+(?:it|today)|today\s+day)$/i.test(lower)) {
+    return { type: 'LOCAL_DATE' };
+  }
+  if (/\b(?:time|samay|baje|baja|clock)\b/i.test(lower) && /\b(?:kya|kitne|kitna|what|current|abhi|hua|batao)\b/i.test(lower)) {
+    return { type: 'LOCAL_TIME' };
+  }
+  if (/\b(?:battery|charging)\b/i.test(lower) && /\b(?:kitni|kitna|kya|percentage|percent|level|status|hai|check|how\s+much)\b/i.test(lower)) {
+    return { type: 'LOCAL_BATTERY' };
+  }
+  if ((lower.includes('delete') || lower.includes('unsend') || lower.includes('hata') || lower.includes('mitao') || lower.includes('wapas')) &&
+      (lower.includes('message') || lower.includes('msg') || lower.includes('sent') || lower.includes('wala'))) {
+    const delMatch = body.match(/^(.+?)\s+(?:ko|ka|ki|ke|from|to)?\s*(?:bheja\s+gaya\s+|abhi\s+ka\s+|last\s+|aakhri\s+|recent\s+|mera\s+)?(?:message|msg)\s+(?:delete|unsend|hatao|hata|mitao|remove)/i)
+      || body.match(/^(?:delete|unsend|remove|undo|hatao|mitao)\s+(?:my\s+|abhi\s+ka\s+|mera\s+)?(?:last|latest|recent|aakhri)?\s*(?:sent\s+)?(?:message|msg)(?:\s+(?:to|for|in|from)\s+(.+))?$/i);
+    let q = (delMatch && delMatch[1]) ? delMatch[1] : '';
+    q = q.replace(/\b(?:abhi|ka|ki|ke|mera|meri|last|latest|recent|aakhri|bheja|gaya|sent|wala|ye|this|my)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return { type: 'DELETE_LAST', contactQuery: q ? cleanContact(q) : null };
+  }
+
   // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
-  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
+  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|kitne\s+unread\s+messages?\s+(?:hai|hain|aaye\s+hain)?|how\s+many\s+unread\s+messages?|kiska\s+message\s+(?:aaya|hai)|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
     return { type: 'READ_UNREAD' };
   }
   const lastMsgPatterns = [
@@ -257,10 +279,11 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   if (['calls kholo', 'open calls', 'call history dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
 
   const chatOpenPatterns = [
-    /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|open\s+karo|dikhao|open)$/i,
+    /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|khol\s+do|open\s+karo|dikhao|open)$/i,
     /^(.+?)\s+(?:की|का)\s+चैट\s+(?:खोलो|दिखाओ)$/,
     /^(?:open|show)\s+(.+?)(?:'s)?\s+chat$/i,
     /^open\s+chat\s+(?:with\s+)?(.+)$/i,
+    /^(.+?)\s+(?:open\s+karo|kholo|khol\s+do)$/i,
   ];
   for (const re of chatOpenPatterns) {
     const m = body.match(re);
@@ -1019,12 +1042,8 @@ export class WebVoiceAssistantController {
       }
     }
 
-    if (
-      bestCmd.type === 'WAKE_ONLY' ||
-      bestCmd.type === 'SETTING' ||
-      bestCmd.type === 'CALL_CONTROL' ||
-      (bestCmd.type === 'NAVIGATE' && bestCmd.dest !== 'OPEN_CHAT')
-    ) {
+    const needsTranslation = /\b(?:in\s+english|english\s+mein|english\s+me|english\s+main|translate\s+to\s+english|angrezi\s+mein|in\s+hindi|hindi\s+mein|hindi\s+me|hindi\s+main|translate\s+to\s+hindi|translate)\b/i.test(primaryTranscript);
+    if (!needsTranslation && bestCmd.type !== 'UNKNOWN') {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
@@ -1413,6 +1432,62 @@ export class WebVoiceAssistantController {
       return;
     }
 
+    if (cmd.type === 'LOCAL_DATE') {
+      const dateStr = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(new Date());
+      const reply = `Aaj ${dateStr} hai.`;
+      this.mode = 'EXECUTING';
+      this.actionTitle = "Today's Date";
+      this.actionSubtitle = reply;
+      this.emit();
+      this.speak(reply, () => this.startFollowUpWindow(6000));
+      return;
+    }
+
+    if (cmd.type === 'LOCAL_TIME') {
+      const timeStr = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date());
+      const reply = `Abhi samay ${timeStr} ho raha hai.`;
+      this.mode = 'EXECUTING';
+      this.actionTitle = 'Current Time';
+      this.actionSubtitle = reply;
+      this.emit();
+      this.speak(reply, () => this.startFollowUpWindow(6000));
+      return;
+    }
+
+    if (cmd.type === 'LOCAL_BATTERY') {
+      Promise.resolve(navigator.getBattery?.()).then((bat) => {
+        const reply = bat
+          ? `Battery ${Math.round(bat.level * 100)} percent hai${bat.charging ? ', aur charge ho rahi hai' : ''}.`
+          : 'Battery status is browser mein available nahi hai.';
+        this.mode = 'EXECUTING';
+        this.actionTitle = 'Battery Status';
+        this.actionSubtitle = reply;
+        this.emit();
+        this.speak(reply, () => this.startFollowUpWindow(6000));
+      }).catch(() => {
+        this.mode = 'IDLE';
+        this.scheduleHide(1500);
+      });
+      return;
+    }
+
+    if (cmd.type === 'DELETE_LAST') {
+      const targetConv = cmd.contactQuery ? matchWebContact(cmd.contactQuery, convs).bestMatch : null;
+      this.executeDeleteLastWebMessage(targetConv);
+      return;
+    }
+
     if (cmd.type === 'READ_UNREAD') {
       this.mode = 'EXECUTING';
       const speech = this.cb.onReadUnread?.() || 'You have no unread messages';
@@ -1461,10 +1536,10 @@ export class WebVoiceAssistantController {
 
     if (cmd.type === 'UNKNOWN') {
       this.mode = 'IDLE';
-      this.actionTitle = 'Command not recognized';
-      this.actionSubtitle = 'Try: "Unread messages padho", "Dark theme lagao", or "Aman ko call lagao"';
+      this.actionTitle = 'Offline Mode';
+      this.actionSubtitle = 'Internet connect karein Q&A ke liye; app commands offline bhi chalte hain';
       this.emit();
-      this.speak("Sorry, I didn't understand that command");
+      this.speak('Internet connection nahi hai, baaki app commands kaam kar rahe hain');
       this.scheduleHide(2600);
       return;
     }

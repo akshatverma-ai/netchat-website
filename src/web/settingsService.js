@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.3.0';
-const CURRENT_APP_VERSION_CODE = 39;
+const CURRENT_APP_VERSION_NAME = '2.3.1';
+const CURRENT_APP_VERSION_CODE = 40;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -84,7 +84,7 @@ export function saveWebSettings(uid, partialOrFull) {
     applyPrivacyVisibility({
       lastSeenVisibility: next.lastSeenVisibility,
       profilePhotoVisibility: next.profilePhotoVisibility,
-    }).catch(() => {});
+    }).catch(() => { });
   }
   return next;
 }
@@ -96,7 +96,7 @@ export function resetWebSettings(uid) {
   applyPrivacyVisibility({
     lastSeenVisibility: defaults.lastSeenVisibility,
     profilePhotoVisibility: defaults.profilePhotoVisibility,
-  }).catch(() => {});
+  }).catch(() => { });
   return defaults;
 }
 
@@ -197,7 +197,7 @@ export function playConversationTone(isSend = true) {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.085);
-    setTimeout(() => ctx.close().catch(() => {}), 200);
+    setTimeout(() => ctx.close().catch(() => { }), 200);
   } catch {
     // Ignore autoplay blocks
   }
