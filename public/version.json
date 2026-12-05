@@ -1,11 +1,11 @@
 {
-  "versionName": "2.1.1",
-  "versionCode": 35,
+  "versionName": "2.1.2",
+  "versionCode": 36,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23265361,
-  "sha256": "B52E757AADA5B12F4EEF4AF0BE6510B307E7B89526EAC8453277AF1D9C7902E7",
-  "releaseNotes": "• Official Release v2.1.1 (Build 35)\n• Zero-Clutter \"Hey Siri\"-Style Hands-Free Voice AI: Clean Chats top bar (no mic button!) powered by Settings -> Hey Netchat Always-On Mode\n• Always-On Wake & Lock-Screen Wake Service: Detects \"Hey Netchat\" / \"हे नेटचैट\" even when locked/off, wakes display, plays chime, supports multi-turn follow-ups & barge-in\n• Spoken-Text-to-Voice-Note (TTS synthesizeToFile) & Live Mic Recording: Render \"Rahul ko voice mein Hi bhejo\" into playable voice bubbles or record audio notes with 1.8s silence detection\n• Full-App Bilingual Control (Hindi + Hinglish + English): Read unread/last messages, reply, control calls & incoming Pick-Up/Cut, navigate tabs/chats, switch themes & Read Receipts",
+  "apkSizeBytes": 23265360,
+  "sha256": "2188F7A5F9F95FAEBCD0E01C4BFBA731440E515A80E1581CC824AABC9EA77233",
+  "releaseNotes": "• Official Release v2.1.2 (Build 36)\n• Instant Cache-Busted In-App OTA Updates: Live CDN-Cache-Control: no-store & OkHttp FORCE_NETWORK checks on launch, 60s-throttled resume, and Settings Check for Updates\n• Bulletproof APK Download & Verification: Streamed progress bar into Netchat_update.apk with >5 MB & PK header validation + SHA-256 & release key verification\n• Smooth Unknown-App-Sources Auto-Resume: Automatically launches Android PackageInstaller upon return\n• Includes Hey Netchat Hands-Free Voice AI, TTS Voice Notes & Floating PiP Video Calls",
   "isMandatory": false
 }

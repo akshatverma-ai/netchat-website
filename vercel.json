@@ -9,7 +9,7 @@
     },
     {
       "source": "/Netchat.apk",
-      "destination": "https://github.com/akshatverma-ai/netchat-website/releases/download/v2.1.1/Netchat.apk",
+      "destination": "https://github.com/akshatverma-ai/netchat-website/releases/download/v2.1.2/Netchat.apk",
       "permanent": false
     }
   ],
@@ -88,7 +88,11 @@
         },
         {
           "key": "Cache-Control",
-          "value": "no-cache, no-store, must-revalidate"
+          "value": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
+        },
+        {
+          "key": "CDN-Cache-Control",
+          "value": "no-store"
         }
       ]
     },
