@@ -2448,6 +2448,7 @@ function renderCallOverlay(callState) {
   }
   incomingModal.style.display = 'none';
   if (callState.state === 'IDLE' || !s) {
+    voiceController?.onActiveCallEnded();
     activeOverlay.style.display = 'none';
     activeOverlay.classList.remove('minimized', 'audio-only');
     activeOverlay.style.left = '';
@@ -2462,6 +2463,7 @@ function renderCallOverlay(callState) {
   }
 
   activeOverlay.style.display = 'flex';
+  voiceController?.onActiveCallState(callState.state);
   const isCaller = s.callerUid === currentUser?.uid;
   const peerName = isCaller ? (s.receiverName || s.receiverEmail || 'Contact') : (s.callerName || s.callerEmail || 'Contact');
   document.getElementById('activeCallPeerName').textContent = peerName;
@@ -2663,6 +2665,7 @@ window.addEventListener('beforeunload', () => {
     callController.startListeningForIncomingCalls();
 
     voiceController = new WebVoiceAssistantController({
+      getIdToken: () => currentUser?.getIdToken?.() || Promise.resolve(null),
       getSettings: () => getWebSettings(currentUser?.uid),
       getConversations: () => appState.conversations || [],
       onSendText: async (conv, text) => {
@@ -2742,7 +2745,7 @@ window.addEventListener('beforeunload', () => {
         if (action === 'MUTE_OFF' && callController.isMuted) { callController.toggleMute(); return 'Microphone unmuted'; }
         if (action === 'CAMERA_OFF' && !callController.isVideoOff) { callController.toggleVideo(); return 'Camera turned off'; }
         if (action === 'CAMERA_ON' && callController.isVideoOff) { callController.toggleVideo(); return 'Camera turned on'; }
-        if (action === 'END_CALL') { callController.endCall(); return 'Call ended'; }
+        if (action === 'END_CALL') { callController.endCall(); return 'Call cut kar diya hai'; }
         return 'Applied call control';
       },
       onUiChange: renderVoiceAssistantPill,

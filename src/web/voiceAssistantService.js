@@ -19,10 +19,34 @@ const ACCEPT_CALL_PHRASES = [
 ];
 
 const REJECT_CALL_PHRASES = [
-  'cut karo', 'cut kar', 'cut', 'cut the call', 'cut call', 'reject', 'reject call', 'decline',
-  'cancel call', 'kaat do', 'kaat de', 'kat do', 'kat de', 'call kaat do', 'call kaat de',
-  'phone kaat do', 'band kar', 'काट दो', 'काट दे', 'कट करो', 'कॉल काट दो', 'फोन काट दो',
+  'cut karo', 'cut kar', 'cut', 'cut the call', 'cut call', 'call cut', 'call cut karo', 'call cut kar',
+  'reject', 'reject call', 'decline', 'cancel call', 'disconnect', 'disconnect call', 'end call', 'hang up',
+  'phone rakho', 'rakh do', 'kaat do', 'kaat de', 'kat do', 'kat de', 'call kaat do', 'call kaat de',
+  'phone kaat do', 'band kar', 'band karo', 'काट दो', 'काट दे', 'कट करो', 'कॉल काट दो', 'कॉल कट करो',
+  'फोन काट दो', 'डिस्कनेक्ट',
 ];
+
+export function parseConnectedCallControlPhrase(transcript = '') {
+  const cleaned = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
+    .toLowerCase()
+    .replace(/[.,!?।]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+
+  if (['mute', 'mute karo', 'mic band karo', 'mute mic'].includes(cleaned)) return 'MUTE_ON';
+  if (['unmute', 'unmute karo', 'mic on karo', 'unmute mic'].includes(cleaned)) return 'MUTE_OFF';
+  if ((cleaned.includes('camera') || cleaned.includes('video')) &&
+      (cleaned.includes('band') || cleaned.includes('off') || cleaned.includes('disable')) &&
+      !cleaned.includes('call')) return 'CAMERA_OFF';
+  if (cleaned.includes('camera') && (cleaned.includes('on') || cleaned.includes('chalu') || cleaned.includes('enable'))) {
+    return 'CAMERA_ON';
+  }
+  if (/\b(?:call\s+cut(?:\s+karo|\s+kar)?|cut\s+karo|cut\s+the\s+call|call\s+kaat\s*(?:do|de)|kaat\s+do|end\s+(?:the\s+)?call|hang\s*up|disconnect(?:\s+call)?)\b/i.test(cleaned)) {
+    return 'END_CALL';
+  }
+  return null;
+}
 
 export function transliterateDevanagari(input = '') {
   if (!/[\u0900-\u097F]/.test(input)) return input;
@@ -191,7 +215,7 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   if (lower.includes('camera') && (lower.includes('on') || lower.includes('chalu') || lower.includes('enable'))) {
     return { type: 'CALL_CONTROL', action: 'CAMERA_ON' };
   }
-  if (['end call', 'hang up', 'call cut karo', 'call band karo', 'cut the call'].includes(lower)) {
+  if (['end call', 'hang up', 'disconnect', 'disconnect call', 'call cut karo', 'call cut', 'cut karo', 'call band karo', 'cut the call', 'call kaat do'].includes(lower)) {
     return { type: 'CALL_CONTROL', action: 'END_CALL' };
   }
 
@@ -484,7 +508,7 @@ export class WebVoiceAssistantController {
       ? (window.SpeechRecognition || window.webkitSpeechRecognition)
       : null;
     this.recognition = null;
-    this.mode = 'IDLE'; // IDLE | WAKE | COMMAND | DISAMBIG | AWAITING_BODY | VOICE_NOTE | EXECUTING | INCOMING_CALL
+    this.mode = 'IDLE'; // IDLE | WAKE | COMMAND | DISAMBIG | AWAITING_BODY | VOICE_NOTE | EXECUTING | INCOMING_CALL | ACTIVE_CALL
     this.pendingDisambigCmd = null;
     this.pendingCandidates = [];
     this.pendingMsgTarget = null;
@@ -495,8 +519,12 @@ export class WebVoiceAssistantController {
     this.actionSubtitle = '';
     this.wakeRestartTimer = null;
     this.hideTimer = null;
+    this.followUpTimer = null;
     this.recStopFn = null;
     this.isIncomingMode = false;
+    this.isActiveCallMode = false;
+    this.isFollowUpListening = false;
+    this.currentCallState = 'NONE';
   }
 
   emit() {
@@ -544,7 +572,7 @@ export class WebVoiceAssistantController {
   refreshPassiveWake() {
     clearTimeout(this.wakeRestartTimer);
     const settings = this.cb.getSettings?.() || {};
-    if (!settings.voiceWakeWordEnabled || !this.SpeechRecognitionCtor || this.mode !== 'IDLE' || this.isIncomingMode) {
+    if (!settings.voiceWakeWordEnabled || !this.SpeechRecognitionCtor || this.mode !== 'IDLE' || this.isIncomingMode || this.isActiveCallMode) {
       if (!settings.voiceWakeWordEnabled && this.mode === 'WAKE') {
         this.stopRecognition();
         this.mode = 'IDLE';
@@ -653,6 +681,46 @@ export class WebVoiceAssistantController {
     setTimeout(() => this.refreshPassiveWake(), 600);
   }
 
+  onActiveCallState(callState) {
+    const normalized = String(callState || 'NONE').toUpperCase();
+    this.currentCallState = normalized;
+    const isActive = ['OUTGOING_RINGING', 'CONNECTING', 'CONNECTED'].includes(normalized);
+    if (!isActive) {
+      this.onActiveCallEnded();
+      return;
+    }
+    const settings = this.cb.getSettings?.() || {};
+    const voiceEnabled = settings.voiceCallAnswerEnabled !== false || Boolean(settings.voiceWakeWordEnabled);
+    if (!voiceEnabled || !this.SpeechRecognitionCtor || this.isActiveCallMode) return;
+
+    this.isIncomingMode = false;
+    this.isActiveCallMode = true;
+    clearTimeout(this.wakeRestartTimer);
+    clearTimeout(this.followUpTimer);
+    if (['IDLE', 'WAKE'].includes(this.mode)) {
+      this.stopRecognition();
+      setTimeout(() => {
+        if (this.isActiveCallMode && ['IDLE', 'WAKE', 'ACTIVE_CALL'].includes(this.mode)) {
+          this.startRecognition('ACTIVE_CALL');
+        }
+      }, 400);
+    }
+  }
+
+  onActiveCallEnded() {
+    if (!this.isActiveCallMode && !this.isIncomingMode) return;
+    this.isActiveCallMode = false;
+    this.isIncomingMode = false;
+    this.currentCallState = 'NONE';
+    if (this.mode === 'ACTIVE_CALL' || this.mode === 'INCOMING_CALL') {
+      this.stopRecognition();
+      this.mode = 'IDLE';
+      this.isVisible = false;
+      this.emit();
+    }
+    setTimeout(() => this.refreshPassiveWake(), 650);
+  }
+
   stopRecognition() {
     if (this.recognition) {
       try {
@@ -682,7 +750,7 @@ export class WebVoiceAssistantController {
       if (!res) return;
       const text = (res[0]?.transcript || '').trim();
       if (!res.isFinal) {
-        if (targetMode !== 'WAKE' && text) {
+        if (targetMode !== 'WAKE' && targetMode !== 'ACTIVE_CALL' && text) {
           this.transcript = text;
           this.emit();
         }
@@ -701,14 +769,27 @@ export class WebVoiceAssistantController {
         setTimeout(() => {
           if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
         }, 700);
+      } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
+        setTimeout(() => {
+          if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+        }, 2200);
       } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG' || targetMode === 'AWAITING_BODY') {
+        const wasFollowUp = this.isFollowUpListening;
+        this.isFollowUpListening = false;
+        clearTimeout(this.followUpTimer);
         this.pendingMsgTarget = null;
         this.pendingReplyFollowUp = false;
         this.mode = 'IDLE';
-        this.actionTitle = "Didn't catch that";
-        this.actionSubtitle = 'Say "Hey Netchat" and try again';
-        this.emit();
-        this.scheduleHide(2200);
+        if (wasFollowUp) {
+          this.isVisible = false;
+          this.emit();
+          this.refreshPassiveWake();
+        } else {
+          this.actionTitle = "Didn't catch that";
+          this.actionSubtitle = 'Say "Hey Netchat" and try again';
+          this.emit();
+          this.scheduleHide(2200);
+        }
       }
     };
 
@@ -722,6 +803,10 @@ export class WebVoiceAssistantController {
           setTimeout(() => {
             if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
           }, 500);
+        } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
+          setTimeout(() => {
+            if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+          }, 800);
         }
       }
     };
@@ -789,15 +874,50 @@ export class WebVoiceAssistantController {
         if (decision !== null) {
           this.isIncomingMode = false;
           this.transcript = c;
-          this.actionTitle = decision ? 'Answering Call...' : 'Cutting Call...';
+          this.actionTitle = decision ? 'Answering Call...' : 'Call cut kar diya hai';
           this.emit();
           if (decision) this.cb.onAcceptCall?.();
-          else this.cb.onRejectCall?.();
-          this.scheduleHide(900);
+          else {
+            this.cb.onRejectCall?.();
+            setTimeout(() => this.speak('Call cut kar diya hai'), 280);
+          }
+          this.scheduleHide(1400);
           return;
         }
       }
       if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
+      return;
+    }
+
+    if (targetMode === 'ACTIVE_CALL') {
+      for (const c of candidates) {
+        const action = parseConnectedCallControlPhrase(c);
+        if (action) {
+          this.transcript = c;
+          if (action === 'END_CALL') {
+            this.isActiveCallMode = false;
+            this.isVisible = true;
+            this.actionTitle = 'Call Cut';
+            this.actionSubtitle = 'Call cut kar diya hai';
+            this.emit();
+            this.cb.onCallControl?.('END_CALL');
+            setTimeout(() => this.speak('Call cut kar diya hai'), 300);
+            this.mode = 'IDLE';
+            this.scheduleHide(1600);
+          } else {
+            const label = this.cb.onCallControl?.(action) || 'Call control applied';
+            this.isVisible = true;
+            this.actionTitle = label;
+            this.emit();
+            this.speak(label, () => {
+              if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+            });
+            this.scheduleHide(1400);
+          }
+          return;
+        }
+      }
+      if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
       return;
     }
 
@@ -854,6 +974,8 @@ export class WebVoiceAssistantController {
     }
 
     if (targetMode === 'COMMAND') {
+      this.isFollowUpListening = false;
+      clearTimeout(this.followUpTimer);
       const effectiveList = candidates.length ? candidates : (bestText ? [bestText] : []);
       if (!effectiveList.length) {
         this.mode = 'IDLE';
@@ -868,7 +990,7 @@ export class WebVoiceAssistantController {
     }
   }
 
-  processCandidates(candidates = []) {
+  async processCandidates(candidates = []) {
     const convs = this.cb.getConversations?.() || [];
     let bestRaw = candidates[0] || '';
     let bestCmd = parseBilingualVoiceCommand(bestRaw);
@@ -883,8 +1005,239 @@ export class WebVoiceAssistantController {
         bestCmd = c;
       }
     }
-    this.transcript = bestRaw;
-    this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+    const primaryTranscript = candidates.find(Boolean) || bestRaw;
+    this.transcript = primaryTranscript;
+
+    if (this.currentCallState && this.currentCallState !== 'NONE' && this.currentCallState !== 'IDLE') {
+      for (const c of candidates) {
+        const ctrl = parseConnectedCallControlPhrase(c);
+        if (ctrl) {
+          this.executeParsedWebCommand(c, { type: 'CALL_CONTROL', action: ctrl }, convs);
+          return;
+        }
+      }
+    }
+
+    if (
+      bestCmd.type === 'WAKE_ONLY' ||
+      bestCmd.type === 'SETTING' ||
+      bestCmd.type === 'CALL_CONTROL' ||
+      (bestCmd.type === 'NAVIGATE' && bestCmd.dest !== 'OPEN_CHAT')
+    ) {
+      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+      return;
+    }
+
+    this.mode = 'EXECUTING';
+    this.isVisible = true;
+    this.actionTitle = 'Hey Netchat';
+    this.actionSubtitle = 'Understanding...';
+    this.emit();
+
+    const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs);
+    if (aiResult) {
+      this.executeAiWebResult(aiResult, primaryTranscript, convs);
+    } else {
+      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+    }
+  }
+
+  async queryVoiceAgentApi(transcript, convs) {
+    try {
+      const token = await this.cb.getIdToken?.();
+      if (!token || !transcript) return null;
+      const settings = this.cb.getSettings?.() || {};
+      const preferredLanguage = (settings.voiceAssistantLanguage || '').includes('hi-IN')
+        ? 'hi'
+        : (settings.voiceAssistantLanguage || '').includes('en-IN')
+          ? 'en'
+          : 'auto';
+      const contacts = convs.slice(0, 100).map((c) => ({
+        uid: c.peerUid || c.chatId || '',
+        name: c.name || c.email || 'Contact',
+      }));
+      const recentChatsSummary = convs
+        .slice(0, 6)
+        .map((c) => `${c.name || 'Contact'}${c.unreadCount > 0 ? ` (${c.unreadCount} unread)` : ''}: ${(c.lastMessageText || '').slice(0, 60)}`)
+        .join(' | ');
+
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 9500);
+      const res = await fetch('/api/netchat-media/v1/ai/voice-agent', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          transcript,
+          contacts,
+          activeCallState: this.currentCallState || 'NONE',
+          recentChatsSummary,
+          preferredLanguage,
+        }),
+      });
+      clearTimeout(t);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && data.intent ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  resolveWebContactFromAi(aiResult, convs) {
+    if (aiResult.targetUid) {
+      const byUid = convs.find((c) => c.peerUid === aiResult.targetUid || c.chatId === aiResult.targetUid);
+      if (byUid) return byUid;
+    }
+    if (aiResult.targetContactName) {
+      return matchWebContact(aiResult.targetContactName, convs).bestMatch;
+    }
+    return null;
+  }
+
+  executeAiWebResult(result, rawTranscript, convs) {
+    const intent = String(result.intent || '').toUpperCase();
+    if (intent === 'SEND_MESSAGE') {
+      const target = this.resolveWebContactFromAi(result, convs);
+      const body = result.messageBody;
+      if (!target) {
+        this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+        return;
+      }
+      if (!body) {
+        this.executeCommand({ type: 'PROMPT_MESSAGE_BODY', contactQuery: target.name }, target);
+        return;
+      }
+      const langTag = result.translatedLanguage === 'en' ? 'English mein ' : result.translatedLanguage === 'hi' ? 'Hindi mein ' : '';
+      const confirm = result.spokenReply || `${target.name} ko ${langTag}message bhej diya hai: ${body}`;
+      this.mode = 'EXECUTING';
+      this.actionTitle = `Message Sent to ${target.name}`;
+      this.actionSubtitle = `"${body}"`;
+      this.emit();
+      this.speak(confirm);
+      Promise.resolve(this.cb.onSendText?.(target, body)).finally(() => {
+        this.mode = 'IDLE';
+        this.scheduleHide(3000);
+      });
+      return;
+    }
+
+    if (intent === 'SEND_TTS_VOICE') {
+      const target = this.resolveWebContactFromAi(result, convs);
+      const body = result.messageBody;
+      if (target && body) {
+        this.executeCommand({ type: 'SEND_TTS_VOICE', contactQuery: target.name, spokenText: body, spokenReplyOverride: result.spokenReply }, target);
+      } else {
+        this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+      }
+      return;
+    }
+
+    if (intent === 'START_CALL' || intent === 'START_VIDEO_CALL') {
+      const target = this.resolveWebContactFromAi(result, convs);
+      const isVideo = intent === 'START_VIDEO_CALL';
+      if (!target) {
+        this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+        return;
+      }
+      const confirm = result.spokenReply || `${target.name} ko ${isVideo ? 'video ' : ''}call laga raha hoon.`;
+      this.mode = 'EXECUTING';
+      this.actionTitle = isVideo ? `Video Calling ${target.name}...` : `Calling ${target.name}...`;
+      this.actionSubtitle = confirm;
+      this.emit();
+      this.speak(confirm);
+      Promise.resolve(this.cb.onStartCall?.(target, isVideo)).finally(() => {
+        this.mode = 'IDLE';
+        this.scheduleHide(1800);
+      });
+      return;
+    }
+
+    if (intent === 'ACCEPT_CALL') {
+      this.isIncomingMode = false;
+      this.cb.onAcceptCall?.();
+      this.mode = 'IDLE';
+      this.scheduleHide(1200);
+      return;
+    }
+
+    if (intent === 'END_CALL') {
+      this.isActiveCallMode = false;
+      this.isIncomingMode = false;
+      this.cb.onCallControl?.('END_CALL');
+      this.actionTitle = 'Call Cut';
+      this.actionSubtitle = 'Call cut kar diya hai';
+      this.emit();
+      setTimeout(() => this.speak('Call cut kar diya hai'), 300);
+      this.mode = 'IDLE';
+      this.scheduleHide(1600);
+      return;
+    }
+
+    if (intent === 'OPEN_CHAT') {
+      const target = this.resolveWebContactFromAi(result, convs);
+      if (target) {
+        const confirm = result.spokenReply || `${target.name} ki chat khol raha hoon.`;
+        this.mode = 'EXECUTING';
+        this.cb.onNavigate?.('OPEN_CHAT', target);
+        this.actionTitle = `Opening ${target.name}`;
+        this.actionSubtitle = confirm;
+        this.emit();
+        this.speak(confirm);
+        this.mode = 'IDLE';
+        this.scheduleHide(1800);
+      } else {
+        this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+      }
+      return;
+    }
+
+    if (intent === 'READ_UNREAD') {
+      this.executeParsedWebCommand(rawTranscript, { type: 'READ_UNREAD' }, convs);
+      return;
+    }
+
+    if (intent === 'GENERAL_QA') {
+      const answer = result.spokenReply || 'Haan boliye, main sun raha hoon.';
+      this.mode = 'EXECUTING';
+      this.actionTitle = 'Hey Netchat';
+      this.actionSubtitle = answer;
+      this.emit();
+      this.speak(answer, () => this.startFollowUpWindow(6000));
+      return;
+    }
+
+    this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+  }
+
+  startFollowUpWindow(ms = 6000) {
+    if (!this.SpeechRecognitionCtor || this.isActiveCallMode || this.isIncomingMode) {
+      this.mode = 'IDLE';
+      this.scheduleHide(1800);
+      return;
+    }
+    this.isFollowUpListening = true;
+    this.mode = 'COMMAND';
+    this.isVisible = true;
+    this.actionTitle = 'Listening for follow-up...';
+    this.actionSubtitle = 'Ask anything else or give a command (6s)';
+    this.emit();
+    this.startRecognition('COMMAND');
+
+    clearTimeout(this.followUpTimer);
+    this.followUpTimer = setTimeout(() => {
+      if (this.isFollowUpListening && this.mode === 'COMMAND') {
+        this.isFollowUpListening = false;
+        this.stopRecognition();
+        this.mode = 'IDLE';
+        this.isVisible = false;
+        this.emit();
+        this.refreshPassiveWake();
+      }
+    }, ms);
   }
 
   scoreParsedWebCommand(cmd, convs) {
@@ -1029,22 +1382,23 @@ export class WebVoiceAssistantController {
       this.emit();
       this.speak(`What should the message to ${name} say?`, () => this.startRecognition('AWAITING_BODY'));
     } else if (cmd.type === 'SEND_TEXT') {
+      const confirm = `${name} ko message bhej diya hai: ${cmd.messageBody}`;
       this.mode = 'EXECUTING';
-      this.actionTitle = `Sending to ${name}...`;
+      this.actionTitle = `Message Sent to ${name}`;
       this.actionSubtitle = `"${cmd.messageBody}"`;
       this.emit();
-      this.speak(`Sending message to ${name}`);
+      this.speak(confirm);
       Promise.resolve(this.cb.onSendText?.(conv, cmd.messageBody)).finally(() => {
         this.mode = 'IDLE';
-        this.scheduleHide(2200);
+        this.scheduleHide(2800);
       });
     } else if (cmd.type === 'START_CALL') {
-      const label = cmd.isVideo ? `Starting video call with ${name}...` : `Calling ${name}...`;
+      const confirm = cmd.isVideo ? `${name} ko video call laga raha hoon` : `${name} ko call laga raha hoon`;
       this.mode = 'EXECUTING';
-      this.actionTitle = label;
-      this.actionSubtitle = cmd.isVideo ? 'Connecting WebRTC Video' : 'Connecting WebRTC Audio';
+      this.actionTitle = cmd.isVideo ? `Video Calling ${name}...` : `Calling ${name}...`;
+      this.actionSubtitle = confirm;
       this.emit();
-      this.speak(label);
+      this.speak(confirm);
       Promise.resolve(this.cb.onStartCall?.(conv, cmd.isVideo)).finally(() => {
         this.mode = 'IDLE';
         this.scheduleHide(1800);
@@ -1075,9 +1429,9 @@ export class WebVoiceAssistantController {
       this.emit();
       const wavBlob = synthesizeWebVoiceNoteWav(durationSec);
       Promise.resolve(this.cb.onSendVoiceNote?.(conv, wavBlob, durationSec)).finally(() => {
-        this.speak(`Voice message sent to ${name}`);
+        this.speak(cmd.spokenReplyOverride || `${name} ko voice message bhej diya hai: ${cmd.spokenText}`);
         this.mode = 'IDLE';
-        this.scheduleHide(2200);
+        this.scheduleHide(2600);
       });
     } else if (cmd.type === 'SEND_VOICE') {
       this.mode = 'VOICE_NOTE';

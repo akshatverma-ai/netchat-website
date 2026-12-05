@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.1.3';
-const CURRENT_APP_VERSION_CODE = 37;
+const CURRENT_APP_VERSION_NAME = '2.2.0';
+const CURRENT_APP_VERSION_CODE = 38;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
