@@ -116,10 +116,111 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   const trimmed = normalizeVoiceText(rawTranscript);
   if (!trimmed) return { type: 'UNKNOWN', raw: rawTranscript };
 
+  const fullLower = trimmed.toLowerCase();
+  if ((fullLower.includes('hey netchat') || fullLower.includes('voice assistant') || fullLower.includes('wake word')) &&
+      (fullLower.includes('band') || fullLower.includes('off') || fullLower.includes('disable') || fullLower.includes('stop'))) {
+    return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
+  }
+
   const hadWake = containsWakeWord(trimmed);
   const body = stripWakeWord(trimmed);
   if (!body) {
     return hadWake ? { type: 'WAKE_ONLY' } : { type: 'UNKNOWN', raw: rawTranscript };
+  }
+
+  const lower = body.toLowerCase();
+
+  // 0. Voice Settings Control
+  if (lower.includes('dark theme') || lower.includes('dark mode') || lower.includes('डार्क थीम')) {
+    return { type: 'SETTING', action: 'THEME_DARK' };
+  }
+  if (lower.includes('pastel theme') || lower.includes('light theme') || lower.includes('pastel mode')) {
+    return { type: 'SETTING', action: 'THEME_PASTEL' };
+  }
+  if (lower.includes('lavender theme')) {
+    return { type: 'SETTING', action: 'THEME_LAVENDER' };
+  }
+  if (lower.includes('mint theme')) {
+    return { type: 'SETTING', action: 'THEME_MINT' };
+  }
+  if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('hide'))) {
+    return { type: 'SETTING', action: 'READ_RECEIPTS_OFF' };
+  }
+  if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
+      (lower.includes('on') || lower.includes('enable') || lower.includes('chalu'))) {
+    return { type: 'SETTING', action: 'READ_RECEIPTS_ON' };
+  }
+  if ((lower.includes('hey netchat') || lower.includes('voice assistant') || lower.includes('wake word')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('stop'))) {
+    return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
+  }
+
+  // 0b. Active Call Controls
+  if (['mute', 'mute karo', 'mic band karo', 'mute mic'].includes(lower)) {
+    return { type: 'CALL_CONTROL', action: 'MUTE_ON' };
+  }
+  if (['unmute', 'unmute karo', 'mic on karo', 'unmute mic'].includes(lower)) {
+    return { type: 'CALL_CONTROL', action: 'MUTE_OFF' };
+  }
+  if ((lower.includes('camera') || lower.includes('video')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable')) &&
+      !lower.includes('call')) {
+    return { type: 'CALL_CONTROL', action: 'CAMERA_OFF' };
+  }
+  if (lower.includes('camera') && (lower.includes('on') || lower.includes('chalu') || lower.includes('enable'))) {
+    return { type: 'CALL_CONTROL', action: 'CAMERA_ON' };
+  }
+  if (['end call', 'hang up', 'call cut karo', 'call band karo', 'cut the call'].includes(lower)) {
+    return { type: 'CALL_CONTROL', action: 'END_CALL' };
+  }
+
+  // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
+  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|अनरीड\s+मैसेज\s+(?:पढ़ो|सुनाओ))$/i.test(lower)) {
+    return { type: 'READ_UNREAD' };
+  }
+  const lastMsgPatterns = [
+    /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:sunao|padho|batao|read\s+karo|read)$/i,
+    /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:सुनाओ|पढ़ो|बताओ)$/,
+    /^(?:read|sunao|tell)\s+(.+?)(?:'s|s)?\s+(?:last|latest|new)\s+(?:message|msg)$/i,
+    /^read\s+(?:last\s+)?message\s+from\s+(.+)$/i,
+  ];
+  for (const re of lastMsgPatterns) {
+    const m = body.match(re);
+    if (m) {
+      const contactQuery = cleanContact(m[1]);
+      if (contactQuery && contactQuery.toLowerCase() !== 'unread') {
+        return { type: 'READ_CONTACT_LAST', contactQuery };
+      }
+    }
+  }
+  const replyMatch = body.match(/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|कि)?\s+(.+)$/i);
+  if (replyMatch) {
+    const messageBody = cleanMsgBody(replyMatch[1]);
+    if (messageBody) return { type: 'REPLY_LATEST', messageBody };
+  }
+
+  // 0d. Full App Navigation
+  if (['back', 'back jao', 'go back', 'wapas jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
+  if (['settings kholo', 'open settings', 'settings dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
+  if (['unread dikhao', 'show unread', 'unread kholo', 'unread chats'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
+  if (['groups kholo', 'open groups', 'show groups', 'groups dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
+  if (['favorites kholo', 'open favorites', 'show favorites', 'favorites dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
+  if (['chats kholo', 'open chats', 'all chats', 'home jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
+  if (['calls kholo', 'open calls', 'call history dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
+
+  const chatOpenPatterns = [
+    /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|open\s+karo|dikhao|open)$/i,
+    /^(.+?)\s+(?:की|का)\s+चैट\s+(?:खोलो|दिखाओ)$/,
+    /^(?:open|show)\s+(.+?)(?:'s)?\s+chat$/i,
+    /^open\s+chat\s+(?:with\s+)?(.+)$/i,
+  ];
+  for (const re of chatOpenPatterns) {
+    const m = body.match(re);
+    if (m) {
+      const contactQuery = cleanContact(m[1]);
+      if (contactQuery) return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
+    }
   }
 
   // 1. Voice Note
@@ -462,7 +563,7 @@ export class WebVoiceAssistantController {
       } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG') {
         this.mode = 'IDLE';
         this.actionTitle = "Didn't catch that";
-        this.actionSubtitle = 'Click the Mic Orb and try again';
+        this.actionSubtitle = 'Say "Hey Netchat" and try again';
         this.emit();
         this.scheduleHide(2200);
       }
@@ -489,6 +590,27 @@ export class WebVoiceAssistantController {
     }
   }
 
+  playChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      g.connect(ctx.destination);
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(660, now);
+      o.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+      o.connect(g);
+      o.start(now);
+      o.stop(now + 0.18);
+      setTimeout(() => ctx.close().catch(() => {}), 260);
+    } catch {}
+  }
+
   handleResult(targetMode, bestText, candidates) {
     this.stopRecognition();
 
@@ -496,9 +618,10 @@ export class WebVoiceAssistantController {
       const hit = candidates.find((c) => containsWakeWord(c));
       if (!hit) {
         this.mode = 'IDLE';
-        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 700);
+        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 500);
         return;
       }
+      this.playChime();
       this.isVisible = true;
       const body = stripWakeWord(hit);
       if (body) {
@@ -506,11 +629,11 @@ export class WebVoiceAssistantController {
         this.processCommand(hit);
       } else {
         this.mode = 'COMMAND';
-        this.transcript = 'Hey Netchat';
-        this.actionTitle = 'Yes, listening...';
-        this.actionSubtitle = 'Speak your command';
+        this.transcript = '';
+        this.actionTitle = 'Hey Netchat is listening...';
+        this.actionSubtitle = 'Speak your command in Hindi, Hinglish, or English';
         this.emit();
-        this.speak("Yes, I'm listening", () => this.startRecognition('COMMAND'));
+        this.startRecognition('COMMAND');
       }
       return;
     }
@@ -550,7 +673,7 @@ export class WebVoiceAssistantController {
       this.pendingCandidates = [];
       this.mode = 'IDLE';
       this.actionTitle = 'Contact not matched';
-      this.actionSubtitle = 'Tap the Mic Orb to try again';
+      this.actionSubtitle = 'Say "Hey Netchat" to try again';
       this.emit();
       this.scheduleHide(2200);
       return;
@@ -577,16 +700,76 @@ export class WebVoiceAssistantController {
     if (cmd.type === 'WAKE_ONLY') {
       this.mode = 'COMMAND';
       this.actionTitle = 'Listening...';
-      this.actionSubtitle = 'Say "Rahul ko message karo..." or "Video call Priya"';
+      this.actionSubtitle = 'Message, read unread, call, or open any screen';
       this.emit();
-      this.speak('Yes? Tell me who to message or call.', () => this.startRecognition('COMMAND'));
+      this.speak('Yes? How can I help?', () => this.startRecognition('COMMAND'));
+      return;
+    }
+
+    if (cmd.type === 'SETTING') {
+      this.mode = 'EXECUTING';
+      const label = this.cb.onUpdateSetting?.(cmd.action) || 'Setting updated';
+      this.actionTitle = label;
+      this.actionSubtitle = 'Applied';
+      this.emit();
+      this.speak(label);
+      this.mode = 'IDLE';
+      this.scheduleHide(2000);
+      return;
+    }
+
+    if (cmd.type === 'CALL_CONTROL') {
+      this.mode = 'EXECUTING';
+      const label = this.cb.onCallControl?.(cmd.action) || 'No active call';
+      this.actionTitle = label;
+      this.actionSubtitle = 'Call control';
+      this.emit();
+      this.speak(label);
+      this.mode = 'IDLE';
+      this.scheduleHide(1800);
+      return;
+    }
+
+    if (cmd.type === 'READ_UNREAD') {
+      this.mode = 'EXECUTING';
+      const speech = this.cb.onReadUnread?.() || 'You have no unread messages';
+      this.actionTitle = 'Reading Unread Messages';
+      this.actionSubtitle = speech.slice(0, 80);
+      this.emit();
+      this.speak(speech);
+      this.mode = 'IDLE';
+      this.scheduleHide(4200);
+      return;
+    }
+
+    if (cmd.type === 'REPLY_LATEST') {
+      this.mode = 'EXECUTING';
+      const msg = this.cb.onReplyLatest?.(cmd.messageBody) || 'No recent sender found';
+      this.actionTitle = msg;
+      this.actionSubtitle = `"${cmd.messageBody}"`;
+      this.emit();
+      this.speak(msg);
+      this.mode = 'IDLE';
+      this.scheduleHide(2200);
+      return;
+    }
+
+    if (cmd.type === 'NAVIGATE' && cmd.dest !== 'OPEN_CHAT') {
+      this.mode = 'EXECUTING';
+      const msg = this.cb.onNavigate?.(cmd.dest) || 'Navigated';
+      this.actionTitle = msg;
+      this.actionSubtitle = 'Done';
+      this.emit();
+      this.speak(msg);
+      this.mode = 'IDLE';
+      this.scheduleHide(1600);
       return;
     }
 
     if (cmd.type === 'UNKNOWN') {
       this.mode = 'IDLE';
       this.actionTitle = 'Command not recognized';
-      this.actionSubtitle = 'Try: "Rahul ko message karo..." or "Aman ko call lagao"';
+      this.actionSubtitle = 'Try: "Unread messages padho", "Dark theme lagao", or "Aman ko call lagao"';
       this.emit();
       this.speak("Sorry, I didn't understand that command");
       this.scheduleHide(2600);
@@ -638,6 +821,24 @@ export class WebVoiceAssistantController {
         this.mode = 'IDLE';
         this.scheduleHide(1800);
       });
+    } else if (cmd.type === 'READ_CONTACT_LAST') {
+      const msg = this.cb.onReadContactLast?.(conv) || `No recent message from ${name}`;
+      this.mode = 'EXECUTING';
+      this.actionTitle = `Message from ${name}`;
+      this.actionSubtitle = msg;
+      this.emit();
+      this.speak(msg);
+      this.mode = 'IDLE';
+      this.scheduleHide(3600);
+    } else if (cmd.type === 'NAVIGATE') {
+      this.mode = 'EXECUTING';
+      const label = this.cb.onNavigate?.('OPEN_CHAT', conv) || `Opening chat with ${name}`;
+      this.actionTitle = label;
+      this.actionSubtitle = 'Navigated';
+      this.emit();
+      this.speak(label);
+      this.mode = 'IDLE';
+      this.scheduleHide(1600);
     } else if (cmd.type === 'SEND_VOICE') {
       this.mode = 'VOICE_NOTE';
       this.actionTitle = `Voice Note to ${name}`;

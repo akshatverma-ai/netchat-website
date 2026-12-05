@@ -1,11 +1,11 @@
 {
-  "versionName": "2.1.0",
-  "versionCode": 34,
+  "versionName": "2.1.1",
+  "versionCode": 35,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23248903,
-  "sha256": "BD6F08E08987AA2F2BF6529EE6828AD68FC06CAC1F5F27F178305F5A4708D1B2",
-  "releaseNotes": "• Official Release v2.1.0 (Build 34)\n• Hands-Free \"Hey Netchat\" Bilingual Voice Assistant (Hindi + Hinglish + English): Send texts (\"Rahul ko message karo ki main 10 minute mein aa raha hoon\"), record auto-silence voice notes, and start audio/video calls hands-free\n• Pastel Glass Mic Orb & Floating Waveform Pill: Live audio equalizer bars, real-time speech transcript, smart contact disambiguation, and instant Cancel button\n• Incoming Call Caller-Name Announcer & Voice Answer/Reject: Ducks ringtone to announce the caller and lets you say \"Pick up\" / \"Call uthao\" or \"Cut karo\" while ringing\n• Android Lock-Screen & Assistant Shortcuts (actions.intent.SEND_MESSAGE / START_CALL)",
+  "apkSizeBytes": 23248964,
+  "sha256": "2C63B83C614C6A47573E2A89A93D2A7CF71BDEE2F01CAF09DA352DD78B62ABD7",
+  "releaseNotes": "• Official Release v2.1.1 (Build 35)\n• Zero-Clutter \"Hey Siri\"-Style Hands-Free Voice Mode: Clean Chats top bar (no mic button!) powered by Settings -> Hey Netchat\n• Always-On Background & Lock-Screen Wake Service: Listens for \"Hey Netchat\" / \"हे नेटचैट\" even with screen off, wakes the lock screen, chimes softly & glides in the glowing Pastel Glass Waveform Pill\n• Full-App Bilingual Control (Hindi + Hinglish + English): Read unread or last messages aloud, reply to latest sender, control active call speaker/mute/camera/cut, open any chat/tab/filter, and switch Dark/Pastel themes or Blue Ticks by voice",
   "isMandatory": false
 }

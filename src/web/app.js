@@ -31,7 +31,7 @@ import {
 } from './mediaService.js';
 import { WebRtcCallController, VIDEO_CALL_FILTERS } from './webrtcCallService.js';
 import { WebVoiceAssistantController } from './voiceAssistantService.js';
-import { getWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
+import { getWebSettings, saveWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
 const rootEl = document.getElementById('netchatWebRoot');
@@ -626,11 +626,6 @@ function renderChatsTabScreen(host) {
           </svg>
           <input type="text" id="chatSearchInput" class="nc-search-input" value="${escapeHtml(appState.searchQuery)}" placeholder="Search chats, messages, people...">
         </div>
-        <button type="button" id="voiceMicOrbBtn" class="nc-voice-orb" title="Hey Netchat Voice Assistant">
-          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-          </svg>
-        </button>
         <button type="button" id="chatsTuneBtn" class="nc-tune-btn" title="Start New Chat">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
@@ -664,9 +659,7 @@ function renderChatsTabScreen(host) {
     appState.searchQuery = e.target.value || '';
     renderChatList();
   });
-  document.getElementById('voiceMicOrbBtn')?.addEventListener('click', () => voiceController?.activateManually());
   document.getElementById('chatsTuneBtn')?.addEventListener('click', openNewChatModal);
-  updateVoiceOrbState();
   document.getElementById('chatsFabBtn')?.addEventListener('click', openNewChatModal);
   host.querySelectorAll('[data-chat-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2693,6 +2686,65 @@ window.addEventListener('beforeunload', () => {
       },
       onAcceptCall: () => callController?.acceptIncomingCall(),
       onRejectCall: () => callController?.rejectIncomingCall(),
+      onReadUnread: () => {
+        const unread = (appState.conversations || []).filter((c) => c.unreadCount > 0);
+        if (!unread.length) return 'You have no unread messages';
+        const lines = unread.slice(0, 4).map((c) => `${c.name} sent ${c.lastMessageText || 'a message'}`);
+        return `You have ${unread.length} unread chats. ${lines.join('. ')}`;
+      },
+      onReadContactLast: (conv) => {
+        const name = conv.name || conv.email || 'Contact';
+        return conv.lastMessageText ? `Last message from ${name}: ${conv.lastMessageText}` : `No recent message from ${name}`;
+      },
+      onReplyLatest: (bodyText) => {
+        const target = [...(appState.conversations || [])].sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0))[0];
+        if (!target) return 'No recent contact found';
+        sendTextMessage({ chatId: target.chatId, recipientUid: target.peerUid, text: bodyText }).catch(() => {});
+        return `Replying to ${target.name || 'Contact'}`;
+      },
+      onNavigate: (dest, conv) => {
+        if (dest === 'OPEN_CHAT' && conv) {
+          switchTab('chats');
+          openChatInUi(conv.chatId);
+          return `Opening chat with ${conv.name || 'Contact'}`;
+        }
+        if (dest === 'SETTINGS') {
+          switchTab('profile');
+          return 'Opening settings';
+        }
+        if (dest === 'CALLS') {
+          switchTab('calls');
+          return 'Opening calls';
+        }
+        if (dest === 'GO_BACK') {
+          document.getElementById('ncAppShell')?.classList.remove('chat-open');
+          store?.setActiveChat(null);
+          return 'Going back';
+        }
+        appState.filter = dest === 'CHATS_UNREAD' ? 'unread' : dest === 'CHATS_GROUPS' ? 'groups' : dest === 'CHATS_FAVORITES' ? 'favorites' : 'all';
+        switchTab('chats');
+        return `Showing ${appState.filter} chats`;
+      },
+      onUpdateSetting: (action) => {
+        const uid = currentUser?.uid;
+        if (action === 'THEME_DARK') { saveWebSettings(uid, { theme: 'Dark Glass' }); return 'Dark theme enabled'; }
+        if (action === 'THEME_PASTEL') { saveWebSettings(uid, { theme: 'Pastel Glass' }); return 'Pastel Glass theme enabled'; }
+        if (action === 'THEME_LAVENDER') { saveWebSettings(uid, { theme: 'Soft Lavender' }); return 'Soft Lavender theme enabled'; }
+        if (action === 'THEME_MINT') { saveWebSettings(uid, { theme: 'Mint Breeze' }); return 'Mint Breeze theme enabled'; }
+        if (action === 'READ_RECEIPTS_OFF') { saveWebSettings(uid, { readReceipts: false }); return 'Blue ticks turned off'; }
+        if (action === 'READ_RECEIPTS_ON') { saveWebSettings(uid, { readReceipts: true }); return 'Blue ticks turned on'; }
+        if (action === 'WAKE_WORD_OFF') { saveWebSettings(uid, { voiceWakeWordEnabled: false }); return 'Hey Netchat turned off'; }
+        return 'Setting updated';
+      },
+      onCallControl: (action) => {
+        if (!callController || callController.state === 'IDLE') return 'No active call right now';
+        if (action === 'MUTE_ON' && !callController.isMuted) { callController.toggleMute(); return 'Microphone muted'; }
+        if (action === 'MUTE_OFF' && callController.isMuted) { callController.toggleMute(); return 'Microphone unmuted'; }
+        if (action === 'CAMERA_OFF' && !callController.isVideoOff) { callController.toggleVideo(); return 'Camera turned off'; }
+        if (action === 'CAMERA_ON' && callController.isVideoOff) { callController.toggleVideo(); return 'Camera turned on'; }
+        if (action === 'END_CALL') { callController.endCall(); return 'Call ended'; }
+        return 'Applied call control';
+      },
       onUiChange: renderVoiceAssistantPill,
     });
 

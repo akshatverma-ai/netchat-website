@@ -90,7 +90,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>Settings &amp; Profile</h2>
           </div>
-          <span class="nc-verified-pill">v2.1.0</span>
+          <span class="nc-verified-pill">v2.1.1</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
@@ -173,7 +173,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 4B. HEY NETCHAT VOICE ASSISTANT -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">HEY NETCHAT VOICE ASSISTANT</div>
-            ${renderToggleRow('voiceWakeToggle', 'Hands-Free Wake Word ("Hey Netchat")', 'Keep in-app voice listener ready when enabled', settings.voiceWakeWordEnabled)}
+            ${renderToggleRow('voiceWakeToggle', 'Hands-Free Wake Word ("Hey Netchat")', 'Always-ready hands-free listening — no button needed', settings.voiceWakeWordEnabled)}
             ${renderToggleRow('announceCallerToggle', 'Announce Incoming Caller Name', 'Speak caller\'s name out loud when a Netchat call rings', settings.announceIncomingCaller)}
             ${renderToggleRow('voiceCallAnswerToggle', 'Voice Call Pick-Up &amp; Cut', 'Say "Pick up" / "Call uthao" or "Cut karo" while ringing', settings.voiceCallAnswerEnabled)}
             ${renderSelectRow('voiceLangSelect', 'Assistant Language', 'Hindi, Hinglish &amp; English recognition language', ['Auto Bilingual (Hindi + English)', 'Hindi (hi-IN)', 'English (en-IN)'], settings.voiceAssistantLanguage)}
@@ -191,7 +191,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 6. APP UPDATES & HELP -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.1.0 • Tap to check latest APK &amp; release', 'Check')}
+            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.1.1 • Tap to check latest APK &amp; release', 'Check')}
             <div class="nc-settings-row" style="cursor:default;">
               <div style="flex:1;">
                 <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
