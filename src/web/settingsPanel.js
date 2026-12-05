@@ -90,7 +90,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>Settings &amp; Profile</h2>
           </div>
-          <span class="nc-verified-pill">v2.1.2</span>
+          <span class="nc-verified-pill">v2.1.3</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
@@ -191,7 +191,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 6. APP UPDATES & HELP -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.1.2 • Tap to check latest APK &amp; release', 'Check')}
+            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.1.3 • Tap to check latest APK &amp; release', 'Check')}
             <div class="nc-settings-row" style="cursor:default;">
               <div style="flex:1;">
                 <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>

@@ -4,21 +4,24 @@
  */
 
 const WAKE_PREFIXES = [
-  'hey netchat', 'hey net chat', 'hi netchat', 'hello netchat', 'ok netchat',
-  'okay netchat', 'suno netchat', 'netchat', 'net chat',
-  'हे नेटचैट', 'हे नेट चैट', 'हाय नेटचैट', 'हेलो नेटचैट', 'सुनो नेटचैट', 'नेटचैट', 'नेट चैट',
+  'hey netchat', 'hey net chat', 'hey next chat', 'hey nat chat', 'hey night chat',
+  'hi netchat', 'hello netchat', 'ok netchat', 'okay netchat', 'suno netchat',
+  'netchat', 'net chat', 'next chat', 'nat chat', 'night chat',
+  'हे नेटचैट', 'हे नेट चैट', 'हाय नेटचैट', 'हेलो नेटचैट', 'सुनो नेटचैट',
+  'नेक्स्ट चैट', 'नेट चैट', 'नेटचैट',
 ];
 
 const ACCEPT_CALL_PHRASES = [
   'pick up', 'pickup', 'pick up the call', 'pick the call', 'answer', 'answer call',
-  'answer the call', 'accept', 'accept call', 'uthao', 'call uthao', 'netchat uthao',
-  'phone uthao', 'utha lo', 'उठाओ', 'कॉल उठाओ', 'पिक अप', 'hello', 'हेलो',
+  'answer the call', 'accept', 'accept call', 'uthao', 'utha le', 'utha lo',
+  'call uthao', 'call utha le', 'netchat uthao', 'phone uthao', 'phone utha le',
+  'उठाओ', 'उठा ले', 'कॉल उठाओ', 'कॉल उठा ले', 'पिक अप', 'hello', 'हेलो',
 ];
 
 const REJECT_CALL_PHRASES = [
-  'cut karo', 'cut', 'cut the call', 'cut call', 'reject', 'reject call', 'decline',
-  'cancel call', 'kaat do', 'kat do', 'call kaat do', 'phone kaat do',
-  'काट दो', 'कट करो', 'कॉल काट दो', 'फोन काट दो',
+  'cut karo', 'cut kar', 'cut', 'cut the call', 'cut call', 'reject', 'reject call', 'decline',
+  'cancel call', 'kaat do', 'kaat de', 'kat do', 'kat de', 'call kaat do', 'call kaat de',
+  'phone kaat do', 'band kar', 'काट दो', 'काट दे', 'कट करो', 'कॉल काट दो', 'फोन काट दो',
 ];
 
 export function transliterateDevanagari(input = '') {
@@ -69,7 +72,14 @@ export function normalizeVoiceText(str = '') {
 
 export function containsWakeWord(transcript = '') {
   const norm = normalizeVoiceText(transcript).toLowerCase();
-  return WAKE_PREFIXES.some((p) => norm === p || norm.startsWith(`${p} `) || norm.includes(` ${p} `));
+  if (WAKE_PREFIXES.some((p) => norm === p || norm.startsWith(`${p} `) || norm.includes(` ${p} `))) {
+    return true;
+  }
+  const toks = norm.split(' ').filter(Boolean);
+  if (toks.length && similarity(toks[0], 'netchat') >= 0.78) return true;
+  if (toks.length >= 2 && similarity(toks[0] + toks[1], 'netchat') >= 0.80) return true;
+  if (toks.length >= 3 && ['hey', 'hi', 'ok'].includes(toks[0]) && similarity(toks[1] + toks[2], 'netchat') >= 0.78) return true;
+  return false;
 }
 
 export function stripWakeWord(transcript = '') {
@@ -84,6 +94,16 @@ export function stripWakeWord(transcript = '') {
     if (idx >= 0 && idx <= 24) {
       return cleaned.slice(idx + prefix.length).replace(/^[\s,:-]+/, '').trim();
     }
+  }
+  const words = cleaned.split(' ').filter(Boolean);
+  if (words.length && similarity(words[0].toLowerCase(), 'netchat') >= 0.78) {
+    return words.slice(1).join(' ').replace(/^[\s,:-]+/, '').trim();
+  }
+  if (words.length >= 2 && similarity((words[0] + words[1]).toLowerCase(), 'netchat') >= 0.80) {
+    return words.slice(2).join(' ').replace(/^[\s,:-]+/, '').trim();
+  }
+  if (words.length >= 3 && ['hey', 'hi', 'ok'].includes(words[0].toLowerCase()) && similarity((words[1] + words[2]).toLowerCase(), 'netchat') >= 0.78) {
+    return words.slice(3).join(' ').replace(/^[\s,:-]+/, '').trim();
   }
   return cleaned;
 }
@@ -261,8 +281,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   // 2. Video Call
   const videoPatterns = [
-    /^(.+?)\s+(?:ko|par|pe)\s+video\s+call\s*(?:karo|lagao|laga\s+do|milao|mila\s+do|start\s+karo|kar\s+do)?$/i,
-    /^(.+?)\s+(?:को|पर)\s+(?:वीडियो|विडिओ)\s*(?:कॉल|फोन)\s*(?:लगाओ|करो|मिलाओ)?$/,
+    /^(.+?)\s+(?:ko|par|pe)\s+video\s+call\s*(?:karo|kar|lagao|laga\s+do|laga\s+de|laga|milao|mila\s+do|start\s+karo|kar\s+do)?$/i,
+    /^(.+?)\s+(?:को|पर)\s+(?:वीडियो|विडिओ)\s*(?:कॉल|फोन)\s*(?:लगाओ|लगा|करो|कर|मिलाओ)?$/,
     /^(?:start\s+|make\s+|place\s+|do\s+)?(?:a\s+)?video\s+call\s+(?:to|with|on\s+netchat\s+(?:to|with)|par)?\s*(.+?)(?:\s+on\s+netchat)?$/i,
     /^video\s+call\s+(.+)$/i,
   ];
@@ -276,8 +296,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   // 3. Audio Call
   const audioPatterns = [
-    /^(.+?)\s+(?:ko|par|pe)\s+(?:voice\s+|audio\s+)?(?:call|phone|ring)\s*(?:lagao|karo|milao|laga\s+do|kar\s+do)?$/i,
-    /^(.+?)\s+(?:को|पर)\s+(?:वॉइस\s+|ऑडियो\s+)?(?:कॉल|फोन)\s*(?:लगाओ|करो|मिलाओ)?$/,
+    /^(.+?)\s+(?:ko|par|pe)\s+(?:voice\s+|audio\s+)?(?:call|phone|ring)\s*(?:lagao|laga\s+do|laga\s+de|laga|karo|kar|milao|mila\s+do|kar\s+do)?$/i,
+    /^(.+?)\s+(?:को|पर)\s+(?:वॉइस\s+|ऑडियो\s+)?(?:कॉल|फोन)\s*(?:लगाओ|लगा|करो|कर|मिलाओ)?$/,
     /^(?:start\s+|make\s+|place\s+)?(?:a\s+|an\s+)?(?:voice|audio)\s+call\s+(?:to|with)\s+(.+?)(?:\s+on\s+netchat)?$/i,
     /^(?:call|phone|ring)\s+(.+?)(?:\s+on\s+netchat)?$/i,
   ];
@@ -291,8 +311,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   // 4. Text Message (check missing-body prompt FIRST so "Rahul ko message karo" doesn't treat "karo" as body)
   const promptMsgPatterns = [
-    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|batao|bhejo)\s*(?:karo|bhejo|do|kar\s+do|send\s+karo)?$/i,
-    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|भेजो|दो)?$/,
+    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh|batao|bta|bata|bhejo|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?$/i,
+    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|बोलो)\s*(?:करो|कर|भेजो|दो|दे)?$/,
     /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg)\s+(.+)$/i,
   ];
   const hasSep = /\s+(?:ki|saying|that|की|कि)\s+/i.test(body);
@@ -309,8 +329,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   }
 
   const textPatterns = [
-    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|batao|bata\s+do|bhejo|bol\s+do)\s*(?:karo|bhejo|do|kar\s+do|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
-    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|बताओ|भेजो)\s*(?:करो|भेजो|दो)?\s*(?:कि|की|:)?\s+(.+)$/,
+    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s+do|bhej\s+de|bol\s+do|bol\s+de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
+    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/,
     /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i,
     /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i,
   ];
@@ -342,28 +362,78 @@ function similarity(a, b) {
   return 1 - prev[b.length] / Math.max(a.length, b.length);
 }
 
+function phoneticFold(input = '') {
+  return String(input)
+    .toLowerCase()
+    .replace(/ph/g, 'f')
+    .replace(/bh/g, 'b')
+    .replace(/dh/g, 'd')
+    .replace(/th/g, 't')
+    .replace(/kh/g, 'k')
+    .replace(/gh/g, 'g')
+    .replace(/sh/g, 's')
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/aa/g, 'a')
+    .replace(/v/g, 'w')
+    .replace(/y/g, 'i')
+    .replace(/([a-z])\1+/g, '$1')
+    .trim();
+}
+
+function webSoundex(word = '') {
+  const clean = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!clean) return '';
+  const map = {
+    b: '1', f: '1', p: '1', v: '1', w: '1',
+    c: '2', g: '2', j: '2', k: '2', q: '2', s: '2', x: '2', z: '2',
+    d: '3', t: '3', l: '4', m: '5', n: '5', r: '6',
+  };
+  let out = clean[0].toUpperCase();
+  let last = map[clean[0]] || '0';
+  for (let i = 1; i < clean.length && out.length < 4; i++) {
+    const code = map[clean[i]] || '0';
+    if (code !== '0' && code !== last) out += code;
+    last = code;
+  }
+  return out.padEnd(4, '0');
+}
+
 export function matchWebContact(query = '', conversations = []) {
   const normTok = (s) => transliterateDevanagari(String(s)).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   const q = normTok(query);
   if (!q || !conversations.length) return { bestMatch: null, ambiguous: [] };
+  const qPhonetic = phoneticFold(q);
+  const qSoundex = webSoundex(qPhonetic);
 
   const scored = conversations
     .map((conv) => {
       const nameLatin = normTok(conv.name || conv.email || '');
       const tokens = nameLatin.split(' ').filter(Boolean);
+      const phoneticName = phoneticFold(nameLatin);
+      const phoneticTokens = tokens.map((t) => phoneticFold(t));
       const emailPrefix = normTok((conv.email || '').split('@')[0] || '');
       let score = 0;
       if (nameLatin === q || emailPrefix === q) score = 100;
+      else if (phoneticName === qPhonetic || phoneticTokens.includes(qPhonetic)) score = 95;
       else if (tokens.includes(q)) score = 92;
       else if (tokens.some((t) => t.startsWith(q) && q.length >= 2) || nameLatin.startsWith(q)) score = 84;
       else if (nameLatin.includes(q) && q.length >= 3) score = 78;
       else {
-        const sim = Math.max(similarity(q, nameLatin), ...tokens.map((t) => similarity(q, t)));
-        if (sim >= 0.72) score = Math.round(sim * 85);
+        const sim = Math.max(
+          similarity(q, nameLatin),
+          similarity(qPhonetic, phoneticName),
+          ...tokens.map((t) => similarity(q, t)),
+          ...phoneticTokens.map((t) => similarity(qPhonetic, t))
+        );
+        if (sim >= 0.72) score = Math.round(sim * 88);
+        else if (qSoundex && phoneticTokens.some((t) => webSoundex(t) === qSoundex && qPhonetic[0] === t[0] && similarity(qPhonetic, t) >= 0.5)) {
+          score = 70;
+        }
       }
       return { conv, score };
     })
-    .filter((s) => s.score >= 60)
+    .filter((s) => s.score >= 62)
     .sort((a, b) => b.score - a.score);
 
   if (!scored.length) return { bestMatch: null, ambiguous: [] };
@@ -598,10 +668,11 @@ export class WebVoiceAssistantController {
   startRecognition(targetMode) {
     if (!this.SpeechRecognitionCtor) return;
     this.stopRecognition();
+    try { window.speechSynthesis?.cancel(); } catch {}
     const rec = new this.SpeechRecognitionCtor();
     rec.lang = this.getRecognitionLang();
     rec.interimResults = true;
-    rec.maxAlternatives = 3;
+    rec.maxAlternatives = 5;
     rec.continuous = false;
     this.recognition = rec;
     this.mode = targetMode;
@@ -656,7 +727,9 @@ export class WebVoiceAssistantController {
     };
 
     try {
-      rec.start();
+      setTimeout(() => {
+        if (this.recognition === rec) rec.start();
+      }, 120);
     } catch {
       this.recognition = null;
     }
@@ -687,18 +760,18 @@ export class WebVoiceAssistantController {
     this.stopRecognition();
 
     if (targetMode === 'WAKE') {
-      const hit = candidates.find((c) => containsWakeWord(c));
-      if (!hit) {
+      const wakeHits = candidates.filter((c) => containsWakeWord(c));
+      if (!wakeHits.length) {
         this.mode = 'IDLE';
-        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 500);
+        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 400);
         return;
       }
       this.playChime();
       this.isVisible = true;
-      const body = stripWakeWord(hit);
-      if (body) {
-        this.transcript = hit;
-        this.processCommand(hit);
+      const inlineHit = wakeHits.find((h) => stripWakeWord(h).length > 3);
+      if (inlineHit) {
+        this.transcript = inlineHit;
+        this.processCandidates(wakeHits);
       } else {
         this.mode = 'COMMAND';
         this.transcript = '';
@@ -781,22 +854,58 @@ export class WebVoiceAssistantController {
     }
 
     if (targetMode === 'COMMAND') {
-      if (!bestText) {
+      const effectiveList = candidates.length ? candidates : (bestText ? [bestText] : []);
+      if (!effectiveList.length) {
         this.mode = 'IDLE';
         this.actionTitle = 'No speech detected';
         this.actionSubtitle = 'Try speaking closer to your microphone';
         this.emit();
         this.scheduleHide(2000);
       } else {
-        this.transcript = bestText;
-        this.processCommand(bestText);
+        this.transcript = bestText || effectiveList[0];
+        this.processCandidates(effectiveList);
       }
     }
+  }
+
+  processCandidates(candidates = []) {
+    const convs = this.cb.getConversations?.() || [];
+    let bestRaw = candidates[0] || '';
+    let bestCmd = parseBilingualVoiceCommand(bestRaw);
+    let bestScore = this.scoreParsedWebCommand(bestCmd, convs);
+
+    for (let i = 1; i < candidates.length; i++) {
+      const c = parseBilingualVoiceCommand(candidates[i]);
+      const sc = this.scoreParsedWebCommand(c, convs);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestRaw = candidates[i];
+        bestCmd = c;
+      }
+    }
+    this.transcript = bestRaw;
+    this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+  }
+
+  scoreParsedWebCommand(cmd, convs) {
+    if (!cmd || cmd.type === 'UNKNOWN') return 0;
+    if (cmd.type === 'WAKE_ONLY') return 10;
+    if (cmd.contactQuery) {
+      const m = matchWebContact(cmd.contactQuery, convs);
+      if (m.bestMatch) return 100;
+      if (m.ambiguous.length) return 75;
+      return 35;
+    }
+    return 85;
   }
 
   processCommand(rawText) {
     const cmd = parseBilingualVoiceCommand(rawText);
     const convs = this.cb.getConversations?.() || [];
+    this.executeParsedWebCommand(rawText, cmd, convs);
+  }
+
+  executeParsedWebCommand(rawText, cmd, convs) {
 
     if (cmd.type === 'WAKE_ONLY') {
       this.mode = 'COMMAND';

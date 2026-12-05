@@ -1,11 +1,11 @@
 {
-  "versionName": "2.1.2",
-  "versionCode": 36,
+  "versionName": "2.1.3",
+  "versionCode": 37,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-05",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23265360,
-  "sha256": "2188F7A5F9F95FAEBCD0E01C4BFBA731440E515A80E1581CC824AABC9EA77233",
-  "releaseNotes": "• Official Release v2.1.2 (Build 36)\n• Instant Cache-Busted In-App OTA Updates: Live CDN-Cache-Control: no-store & OkHttp FORCE_NETWORK checks on launch, 60s-throttled resume, and Settings Check for Updates\n• Bulletproof APK Download & Verification: Streamed progress bar into Netchat_update.apk with >5 MB & PK header validation + SHA-256 & release key verification\n• Smooth Unknown-App-Sources Auto-Resume: Automatically launches Android PackageInstaller upon return\n• Includes Hey Netchat Hands-Free Voice AI, TTS Voice Notes & Floating PiP Video Calls",
+  "apkSizeBytes": 23265355,
+  "sha256": "483481211CDE763426AAE095B5639CAA279DAF472C259CE9A3751148B81C788D",
+  "releaseNotes": "• Official Release v2.1.3 (Build 37)\n• Single-Breath \"Hey Netchat\" + Command Capture: Speaking \"Hey Netchat Akshu ko message bhejo...\" executes immediately without restarting the mic or dropping words\n• Indian Bilingual Speech Tuning & Echo Protection: Evaluates 5 recognition hypotheses across en-IN / hi-IN with 2.5s sentence silence tolerance, VOICE_RECOGNITION noise suppression & TTS echo cancellation\n• Phonetic Wake-Word & Contact Matching: Recognizes \"Next Chat\", \"Nat Chat\", \"Night Chat\", \"हे नेटचैट\" and Soundex/Levenshtein matches (\"Akshu\" <-> \"Akshay\"/\"Ashu\"/\"अक्षु\", \"Karina\" <-> \"Kareena\")\n• Casual Hinglish Support: \"ko bol do\", \"ko likh de\", \"ko msg kar\", \"call laga\", \"utha le\", \"kaat de\"",
   "isMandatory": false
 }
