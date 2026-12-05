@@ -14,7 +14,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebaseClient.js';
-import { uploadMediaFile } from './mediaService.js';
+import { uploadMediaFile, forwardMediaAccess, normalizeMediaUrl } from './mediaService.js';
 import { notifyChatMessage } from './notifyService.js';
 import { getWebSettings } from './settingsService.js';
 
@@ -217,6 +217,7 @@ export async function sendMediaMessage({
   }
 
   const now = Timestamp.now();
+  const effectiveDuration = Number(uploaded.durationSeconds || durationSeconds || 0);
   const payload = {
     id: msgId,
     chatId: effectiveChatId,
@@ -225,6 +226,7 @@ export async function sendMediaMessage({
     text: previewText.slice(0, 5000),
     type: mediaType,
     mediaUrl: uploaded.mediaUrl,
+    mediaStorageProvider: 'CLOUDFLARE_KV',
     fileName: uploaded.fileName.slice(0, 256),
     fileSizeBytes: uploaded.fileSizeBytes,
     mimeType: uploaded.mimeType.slice(0, 128),
@@ -236,8 +238,11 @@ export async function sendMediaMessage({
     readBy: [],
   };
 
-  if (mediaType === 'VOICE') {
-    payload.audioDurationSeconds = Math.max(0, Math.min(7200, Math.round(durationSeconds)));
+  if (uploaded.thumbnailUrl) {
+    payload.thumbnailUrl = uploaded.thumbnailUrl.slice(0, 2048);
+  }
+  if ((mediaType === 'VOICE' || mediaType === 'VIDEO') && effectiveDuration > 0) {
+    payload.audioDurationSeconds = Math.max(0, Math.min(28800, Math.round(effectiveDuration)));
   }
   if (user.email) {
     payload.senderEmail = user.email.trim().toLowerCase();
@@ -261,6 +266,71 @@ export async function sendMediaMessage({
     text: previewText.slice(0, 140),
   }).catch(() => {});
   return msgId;
+}
+
+export async function forwardChatMessage({ sourceMsg, targetConv }) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in first.');
+  if (!sourceMsg || !targetConv?.peerUid) throw new Error('Invalid forward target.');
+
+  const msgType = String(sourceMsg.type || 'TEXT').toUpperCase();
+  const recipientUid = targetConv.peerUid;
+  const previewText = (sourceMsg.text || (msgType === 'DOCUMENT' ? `📄 ${sourceMsg.fileName || 'Document'}` : 'Forwarded message')).slice(0, 5000);
+
+  if (msgType === 'TEXT' || !sourceMsg.mediaUrl) {
+    return sendTextMessage({
+      recipientUid,
+      text: previewText,
+    });
+  }
+
+  const newMsgId = msgType === 'DOCUMENT'
+    ? `doc_${Date.now()}_${crypto.randomUUID().slice(0, 6)}`
+    : `msg_${crypto.randomUUID().slice(0, 8)}`;
+
+  const effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, previewText.slice(0, 500));
+  const forwardedMediaUrl = await forwardMediaAccess({
+    sourceMediaUrl: sourceMsg.mediaUrl,
+    destChatId: effectiveChatId,
+    destMessageId: newMsgId,
+  });
+
+  const now = Timestamp.now();
+  const payload = {
+    id: newMsgId,
+    chatId: effectiveChatId,
+    senderId: user.uid,
+    recipientId: recipientUid,
+    text: previewText,
+    type: msgType,
+    mediaUrl: forwardedMediaUrl,
+    mediaStorageProvider: 'CLOUDFLARE_KV',
+    createdAt: now,
+    updatedAt: now,
+    edited: false,
+    deletedForEveryone: false,
+    deliveredTo: [],
+    readBy: [],
+  };
+
+  if (sourceMsg.fileName) payload.fileName = String(sourceMsg.fileName).slice(0, 256);
+  if (sourceMsg.fileSizeBytes > 0) payload.fileSizeBytes = Number(sourceMsg.fileSizeBytes);
+  if (sourceMsg.mimeType) payload.mimeType = String(sourceMsg.mimeType).slice(0, 128);
+  if (sourceMsg.audioDurationSeconds > 0) payload.audioDurationSeconds = Number(sourceMsg.audioDurationSeconds);
+  if (msgType === 'VIDEO') payload.thumbnailUrl = `${forwardedMediaUrl}_thumb`;
+  if (user.email) payload.senderEmail = user.email.trim().toLowerCase();
+
+  await setDoc(doc(db, 'chats', effectiveChatId, 'messages', newMsgId), payload);
+  notifyChatMessage({
+    chatId: effectiveChatId,
+    messageId: newMsgId,
+    recipientUid,
+    senderName: (user.displayName || user.email?.split('@')[0] || 'Netchat User').slice(0, 60),
+    senderPhotoUrl: user.photoURL || '',
+    messageType: msgType,
+    text: previewText.slice(0, 140),
+  }).catch(() => {});
+  return newMsgId;
 }
 
 export async function editTextMessage(chatId, msgId, newText) {
@@ -525,6 +595,11 @@ export class NetchatWebStore {
           if (this.blockedUids.has(senderId) && senderId !== this.uid) return;
           if (this.clearedAtMs > 0 && createdAt <= this.clearedAtMs) return;
 
+          const msgType = String(data.type || 'TEXT').toUpperCase();
+          const thumbUrl = data.thumbnailUrl
+            ? normalizeMediaUrl(data.thumbnailUrl)
+            : (resolvedMediaUrl && msgType === 'VIDEO' ? `${resolvedMediaUrl}_thumb` : null);
+
           list.push({
             id: data.id || d.id,
             chatId,
@@ -532,8 +607,9 @@ export class NetchatWebStore {
             recipientId,
             senderEmail: data.senderEmail || '',
             text: data.text || '',
-            type: String(data.type || 'TEXT').toUpperCase(),
+            type: msgType,
             mediaUrl: resolvedMediaUrl,
+            thumbnailUrl: thumbUrl,
             fileName: data.fileName || null,
             fileSizeBytes: data.fileSizeBytes || 0,
             audioDurationSeconds: data.audioDurationSeconds || 0,

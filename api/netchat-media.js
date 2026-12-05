@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 export const config = {
   api: {
     bodyParser: false,
@@ -138,7 +140,7 @@ export async function proxyMediaRequest(req, res, { isShortMediaAlias = false } 
           headers: forwardHeaders,
           body: rawBody && rawBody.length > 0 ? rawBody : undefined,
         },
-        base === SUPABASE_MEDIA_BASE ? 3000 : 12000
+        base === SUPABASE_MEDIA_BASE ? 3000 : 25000
       );
       if (candidate.status >= 500 || candidate.status === 540) continue;
       upstreamRes = candidate;
@@ -176,6 +178,11 @@ export async function proxyMediaRequest(req, res, { isShortMediaAlias = false } 
           json.uploadUrl = json.uploadUrl.replace(CF_MEDIA_BASE, `${publicOrigin}/api/netchat-media`);
         }
       }
+      // Route 3 MiB chunk PUTs through Vercel so mobile ISPs never hit workers.dev DNS blocks
+      if (json.chunkPutBaseUrl && typeof json.chunkPutBaseUrl === 'string' && json.chunkPutBaseUrl.startsWith(CF_MEDIA_BASE)) {
+        json.directChunkPutBaseUrl = json.chunkPutBaseUrl;
+        json.chunkPutBaseUrl = json.chunkPutBaseUrl.replace(CF_MEDIA_BASE, `${publicOrigin}/api/netchat-media`);
+      }
       res.status(upstreamRes.status).json(json);
       return;
     } catch {
@@ -192,9 +199,10 @@ export async function proxyMediaRequest(req, res, { isShortMediaAlias = false } 
     return;
   }
 
-  // For >4 MB downloads via GET, redirect to direct signed URL so Vercel 4.5MB limit never truncates videos
+  // For >4 MB full GETs (without Range), redirect to direct signed Worker URL so Vercel 4.5MB limit never truncates videos
+  const hasRangeHeader = Boolean(req.headers.range);
   const contentLen = parseInt(upstreamRes.headers.get('content-length') || '0', 10);
-  if (req.method === 'GET' && contentLen > VERCEL_SAFE_PROXY_BYTES && usedBase === CF_MEDIA_BASE && subPathAndQs.startsWith('/v1/media/')) {
+  if (req.method === 'GET' && !hasRangeHeader && contentLen > VERCEL_SAFE_PROXY_BYTES && usedBase === CF_MEDIA_BASE && subPathAndQs.startsWith('/v1/media/')) {
     try {
       const jsonCheck = await fetchWithTimeout(
         `${CF_MEDIA_BASE}${subPathAndQs}`,
@@ -213,16 +221,18 @@ export async function proxyMediaRequest(req, res, { isShortMediaAlias = false } 
   }
 
   if (contentType) res.setHeader('Content-Type', contentType);
-  const acceptRanges = upstreamRes.headers.get('accept-ranges');
-  if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
-  const contentRange = upstreamRes.headers.get('content-range');
-  if (contentRange) res.setHeader('Content-Range', contentRange);
-  const cacheControl = upstreamRes.headers.get('cache-control');
-  if (cacheControl) res.setHeader('Cache-Control', cacheControl);
+  for (const hName of ['accept-ranges', 'content-range', 'content-length', 'content-disposition', 'cache-control']) {
+    const val = upstreamRes.headers.get(hName);
+    if (val) res.setHeader(hName, val);
+  }
 
-  const arr = Buffer.from(await upstreamRes.arrayBuffer());
-  res.setHeader('Content-Length', arr.length.toString());
-  res.status(upstreamRes.status).send(arr);
+  if (req.method === 'HEAD' || !upstreamRes.body) {
+    res.status(upstreamRes.status).end();
+    return;
+  }
+
+  res.status(upstreamRes.status);
+  Readable.fromWeb(upstreamRes.body).pipe(res);
 }
 
 export default async function handler(req, res) {

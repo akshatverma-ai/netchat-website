@@ -16,6 +16,7 @@ import {
   sendMediaMessage,
   editTextMessage,
   deleteMessageForEveryone,
+  forwardChatMessage,
   setTypingStatus,
   listenPeerTyping,
 } from './chatService.js';
@@ -24,6 +25,8 @@ import {
   compressImageIfNeeded,
   convertAudioBlobToWav,
   resolveMediaDownloadUrl,
+  downloadMediaToDevice,
+  shareMediaOrMessage,
   formatFileSize,
 } from './mediaService.js';
 import { WebRtcCallController } from './webrtcCallService.js';
@@ -417,9 +420,33 @@ function renderWorkspaceSkeleton() {
 
     <!-- Image Lightbox -->
     <div id="webImageModal" class="nc-modal-backdrop" style="display:none;">
-      <div style="position:relative; max-width:92vw; max-height:90vh;">
-        <button type="button" id="closeImgModalBtn" class="nc-icon-btn" style="position:absolute; top:-42px; right:0; background:rgba(255,255,255,0.88);">✕</button>
-        <img id="webImagePreview" src="" alt="Preview" style="max-width:90vw; max-height:86vh; border-radius:16px; display:block;">
+      <div style="position:relative; max-width:92vw; max-height:92vh; display:flex; flex-direction:column;">
+        <div class="nc-lightbox-toolbar">
+          <span id="imgModalMeta" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Photo</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="imgModalDownloadBtn" class="nc-lightbox-btn">Download</button>
+            <button type="button" id="imgModalForwardBtn" class="nc-lightbox-btn">Forward</button>
+            <button type="button" id="imgModalShareBtn" class="nc-lightbox-btn">Share</button>
+            <button type="button" id="closeImgModalBtn" class="nc-lightbox-btn">✕</button>
+          </div>
+        </div>
+        <img id="webImagePreview" src="" alt="Preview" style="max-width:90vw; max-height:80vh; border-radius:16px; display:block; object-fit:contain; margin:0 auto;">
+      </div>
+    </div>
+
+    <!-- Fullscreen Video Lightbox -->
+    <div id="webVideoModal" class="nc-modal-backdrop" style="display:none;">
+      <div style="position:relative; width:min(92vw, 900px); max-height:92vh; display:flex; flex-direction:column;">
+        <div class="nc-lightbox-toolbar">
+          <span id="vidModalMeta" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Video</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="vidModalDownloadBtn" class="nc-lightbox-btn">Download</button>
+            <button type="button" id="vidModalForwardBtn" class="nc-lightbox-btn">Forward</button>
+            <button type="button" id="vidModalShareBtn" class="nc-lightbox-btn">Share</button>
+            <button type="button" id="closeVidModalBtn" class="nc-lightbox-btn">✕</button>
+          </div>
+        </div>
+        <video id="webVideoPlayer" controls playsinline style="width:100%; max-height:80vh; border-radius:16px; background:#000;"></video>
       </div>
     </div>
 
@@ -1177,6 +1204,21 @@ function bindWorkspaceEvents() {
     if (e.target.id === 'webImageModal') e.target.style.display = 'none';
   });
 
+  const closeVidModal = () => {
+    const modal = document.getElementById('webVideoModal');
+    const player = document.getElementById('webVideoPlayer');
+    if (player) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
+    if (modal) modal.style.display = 'none';
+  };
+  document.getElementById('closeVidModalBtn')?.addEventListener('click', closeVidModal);
+  document.getElementById('webVideoModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'webVideoModal') closeVidModal();
+  });
+
   const inputEl = document.getElementById('composerInput');
   const sendText = async () => {
     const activeConv = getActiveConversation();
@@ -1603,6 +1645,119 @@ function getMessageStatusForUi(msg, peerUid) {
   return 'SENT';
 }
 
+function openPhotoLightbox(url, msg) {
+  const modal = document.getElementById('webImageModal');
+  const img = document.getElementById('webImagePreview');
+  const meta = document.getElementById('imgModalMeta');
+  if (!modal || !img) return;
+  img.src = url;
+  const sz = msg?.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
+  if (meta) meta.textContent = `${msg?.fileName || 'Photo'}${sz}`;
+  const fname = msg?.fileName || `netchat_photo_${msg?.id || Date.now()}.jpg`;
+  const dlBtn = document.getElementById('imgModalDownloadBtn');
+  if (dlBtn) {
+    dlBtn.onclick = () => downloadMediaToDevice(url, fname).catch((e) => showToast(e?.message || 'Download failed'));
+  }
+  const fwdBtn = document.getElementById('imgModalForwardBtn');
+  if (fwdBtn) {
+    fwdBtn.onclick = () => {
+      modal.style.display = 'none';
+      if (msg) openForwardModal(msg);
+    };
+  }
+  const shareBtn = document.getElementById('imgModalShareBtn');
+  if (shareBtn) {
+    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'image/jpeg' }).catch(() => {});
+  }
+  modal.style.display = 'flex';
+}
+
+function openVideoLightbox(url, msg) {
+  const modal = document.getElementById('webVideoModal');
+  const player = document.getElementById('webVideoPlayer');
+  const meta = document.getElementById('vidModalMeta');
+  if (!modal || !player) return;
+  player.src = url;
+  player.play().catch(() => {});
+  const sz = msg?.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
+  if (meta) meta.textContent = `${msg?.fileName || 'Video'}${sz}`;
+  const fname = msg?.fileName || `netchat_video_${msg?.id || Date.now()}.mp4`;
+  const dlBtn = document.getElementById('vidModalDownloadBtn');
+  if (dlBtn) {
+    dlBtn.onclick = () => {
+      showToast('Starting video download...');
+      downloadMediaToDevice(url, fname).catch((e) => showToast(e?.message || 'Download failed'));
+    };
+  }
+  const fwdBtn = document.getElementById('vidModalForwardBtn');
+  if (fwdBtn) {
+    fwdBtn.onclick = () => {
+      player.pause();
+      modal.style.display = 'none';
+      if (msg) openForwardModal(msg);
+    };
+  }
+  const shareBtn = document.getElementById('vidModalShareBtn');
+  if (shareBtn) {
+    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'video/mp4' }).catch(() => {});
+  }
+  modal.style.display = 'flex';
+}
+
+function openForwardModal(msg) {
+  const convs = appState.conversations || [];
+  if (convs.length === 0) {
+    showToast('No contacts available to forward to');
+    return;
+  }
+  const selectedIds = new Set();
+  openAppModal(`
+    <h3>Forward Message</h3>
+    <p style="font-size:12.5px;color:var(--nc-text-dim);margin-bottom:10px;">Select one or more chats to forward instantly.</p>
+    <div id="fwdContactList" style="max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+      ${convs
+        .map(
+          (c) => `
+        <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);cursor:pointer;">
+          <input type="checkbox" class="fwd-cb" value="${escapeHtml(c.chatId)}" style="width:17px;height:17px;accent-color:var(--nc-purple);">
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
+            <div style="font-size:11.5px;color:var(--nc-text-dim);">${escapeHtml(c.email || '')}</div>
+          </div>
+        </label>`
+        )
+        .join('')}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+      <button type="button" id="confirmForwardBtn" class="nc-btn-primary" style="height:38px;">Forward (0)</button>
+    </div>
+  `);
+  const confirmBtn = document.getElementById('confirmForwardBtn');
+  document.querySelectorAll('.fwd-cb').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      if (cb.checked) selectedIds.add(cb.value);
+      else selectedIds.delete(cb.value);
+      if (confirmBtn) confirmBtn.textContent = `Forward (${selectedIds.size})`;
+    });
+  });
+  confirmBtn?.addEventListener('click', async () => {
+    if (selectedIds.size === 0) return;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Forwarding...';
+    const targets = convs.filter((c) => selectedIds.has(c.chatId));
+    try {
+      await Promise.all(targets.map((targetConv) => forwardChatMessage({ sourceMsg: msg, targetConv })));
+      closeAppModal();
+      showToast(`Forwarded to ${targets.length} chat(s)`);
+    } catch (err) {
+      showToast(err?.message || 'Forward failed');
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = `Forward (${selectedIds.size})`;
+    }
+  });
+}
+
 function hydrateMediaNode(container, msg) {
   if (!msg.mediaUrl || msg.deletedForEveryone) return;
   const cached = resolvedMediaUrls.get(msg.id);
@@ -1628,44 +1783,73 @@ function hydrateMediaNode(container, msg) {
     if (msg.type === 'IMAGE') {
       container.innerHTML = `<img src="${escapeHtml(url)}" class="nc-media-img" alt="Photo" loading="lazy">`;
       const imgEl = container.querySelector('img');
-      imgEl?.addEventListener('click', () => {
-        const modal = document.getElementById('webImageModal');
-        const img = document.getElementById('webImagePreview');
-        if (img && modal) {
-          img.src = url;
-          modal.style.display = 'flex';
-        }
-      });
+      imgEl?.addEventListener('click', () => openPhotoLightbox(url, msg));
       imgEl?.addEventListener('error', () => renderRetry('Could not load photo'));
     } else if (msg.type === 'VIDEO') {
-      const videoSrc = url.includes('#') ? url : `${url}#t=0.1`;
-      container.innerHTML = `<video src="${escapeHtml(videoSrc)}" class="nc-media-video" controls playsinline preload="metadata"></video>`;
-      const vidEl = container.querySelector('video');
-      vidEl?.addEventListener('error', () => {
-        container.innerHTML = `
-          <div class="nc-media-placeholder">
-            <span>Video preview unavailable</span>
-            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="nc-btn-secondary" style="padding:4px 12px; font-size:11.5px;">Open Video</a>
+      const sizeStr = msg.fileSizeBytes > 0 ? formatFileSize(msg.fileSizeBytes) : '';
+      const extStr = (msg.fileName || '').split('.').pop()?.toUpperCase();
+      const metaLabel = [sizeStr, extStr && extStr.length <= 5 ? extStr : 'MP4'].filter(Boolean).join(' • ');
+      const durLabel = msg.audioDurationSeconds > 0 ? formatDuration(msg.audioDurationSeconds) : 'Video';
+      container.innerHTML = `
+        <div class="nc-video-thumb-card" title="Play Video">
+          <img class="nc-video-poster" src="" alt="" style="display:none;">
+          <div class="nc-video-play-pill">
+            <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
           </div>
-        `;
-      });
+          <span class="nc-video-badge left">${escapeHtml(durLabel)}</span>
+          ${metaLabel ? `<span class="nc-video-badge right">${escapeHtml(metaLabel)}</span>` : ''}
+        </div>
+      `;
+      const posterImg = container.querySelector('.nc-video-poster');
+      if (msg.thumbnailUrl && posterImg) {
+        const thumbCacheKey = `${msg.id}_thumb`;
+        const cachedThumb = resolvedMediaUrls.get(thumbCacheKey);
+        const applyThumb = (tUrl) => {
+          if (!tUrl) return;
+          posterImg.src = tUrl;
+          posterImg.onload = () => { posterImg.style.display = 'block'; };
+        };
+        if (cachedThumb) {
+          applyThumb(cachedThumb);
+        } else {
+          resolveMediaDownloadUrl(msg.thumbnailUrl)
+            .then((tUrl) => {
+              if (tUrl) {
+                resolvedMediaUrls.set(thumbCacheKey, tUrl);
+                applyThumb(tUrl);
+              }
+            })
+            .catch(() => {});
+        }
+      }
+      container.querySelector('.nc-video-thumb-card')?.addEventListener('click', () => openVideoLightbox(url, msg));
     } else if (msg.type === 'VOICE') {
       container.innerHTML = `<div class="nc-voice-box"><audio src="${escapeHtml(url)}" controls preload="metadata"></audio></div>`;
     } else if (msg.type === 'DOCUMENT') {
       const fname = msg.fileName || 'Document';
       const fsize = formatFileSize(msg.fileSizeBytes);
+      const ext = (fname.split('.').pop() || 'FILE').toUpperCase().slice(0, 4);
+      const isPdf = ext === 'PDF' || (msg.mimeType || '').includes('pdf');
+      const badgeColor = isPdf ? '#EF4444' : ext.startsWith('DOC') ? '#2563EB' : ext.startsWith('XLS') ? '#10B981' : '#8B5CF6';
       container.innerHTML = `
-        <div class="nc-doc-card">
-          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-          </svg>
-          <div class="nc-doc-meta">
-            <div class="nc-doc-name">${escapeHtml(fname)}</div>
-            <div class="nc-doc-size">${escapeHtml(fsize || 'Document')}</div>
+        <div class="nc-doc-card" style="flex-direction:column;align-items:stretch;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="nc-doc-type-badge" style="background:${badgeColor};">${escapeHtml(ext)}</div>
+            <div class="nc-doc-meta">
+              <div class="nc-doc-name">${escapeHtml(fname)}</div>
+              <div class="nc-doc-size">${escapeHtml([fsize, ext].filter(Boolean).join(' • ') || 'Document')}</div>
+            </div>
           </div>
-          <a href="${escapeHtml(url)}" target="_blank" rel="noopener" download="${escapeHtml(fname)}" class="nc-btn-secondary" style="padding:5px 10px; font-size:11.5px;">Open</a>
+          <div class="nc-doc-actions">
+            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="nc-btn-secondary" style="padding:4px 10px;font-size:11.5px;flex:1;text-align:center;">Open</a>
+            <button type="button" class="nc-btn-secondary nc-doc-dl-btn" style="padding:4px 10px;font-size:11.5px;flex:1;">Download</button>
+          </div>
         </div>
       `;
+      container.querySelector('.nc-doc-dl-btn')?.addEventListener('click', () => {
+        showToast(`Downloading ${fname}...`);
+        downloadMediaToDevice(url, fname).catch((e) => showToast(e?.message || 'Download failed'));
+      });
     }
   };
 
@@ -1674,7 +1858,13 @@ function hydrateMediaNode(container, msg) {
     return;
   }
 
-  container.innerHTML = `<div class="nc-media-placeholder"><div class="nc-spinner" style="width:22px; height:22px;"></div><span>Loading ${escapeHtml(msg.type.toLowerCase())}...</span></div>`;
+  // For chunked/large VIDEO bubbles, immediately show rich thumbnail + play card before resolving video download URL on click
+  if (msg.type === 'VIDEO' && !cached) {
+    container.innerHTML = `<div class="nc-media-placeholder"><div class="nc-spinner" style="width:22px; height:22px;"></div><span>Preparing video...</span></div>`;
+  } else {
+    container.innerHTML = `<div class="nc-media-placeholder"><div class="nc-spinner" style="width:22px; height:22px;"></div><span>Loading ${escapeHtml(msg.type.toLowerCase())}...</span></div>`;
+  }
+
   resolveMediaDownloadUrl(msg.mediaUrl)
     .then((url) => {
       if (url) {
@@ -1781,6 +1971,8 @@ function renderMessages() {
         !msg.deletedForEveryone
           ? `<div class="nc-msg-actions">
                <button type="button" class="nc-msg-action-btn" data-act="reply">Reply</button>
+               <button type="button" class="nc-msg-action-btn" data-act="forward">Forward</button>
+               <button type="button" class="nc-msg-action-btn" data-act="share">Share</button>
                ${isOut && msg.type === 'TEXT' ? '<button type="button" class="nc-msg-action-btn" data-act="edit">Edit</button>' : ''}
                ${isOut ? '<button type="button" class="nc-msg-action-btn" data-act="delete">Delete</button>' : ''}
              </div>`
@@ -1800,6 +1992,28 @@ function renderMessages() {
       };
       renderReplyBanner();
       document.getElementById('composerInput')?.focus();
+    });
+
+    row.querySelector('[data-act="forward"]')?.addEventListener('click', () => {
+      openForwardModal(msg);
+    });
+
+    row.querySelector('[data-act="share"]')?.addEventListener('click', async () => {
+      try {
+        const resolvedUrl = msg.mediaUrl
+          ? (resolvedMediaUrls.get(msg.id) || await resolveMediaDownloadUrl(msg.mediaUrl))
+          : null;
+        const res = await shareMediaOrMessage({
+          resolvedUrl,
+          filename: msg.fileName || `netchat_${msg.id}`,
+          mimeType: msg.mimeType || undefined,
+          text: msg.type === 'TEXT' ? msg.text : undefined,
+        });
+        if (res.method === 'copied') showToast('Message copied to clipboard');
+        else if (res.method === 'downloaded') showToast('Saved file for sharing');
+      } catch (err) {
+        showToast(err?.message || 'Unable to share message');
+      }
     });
 
     row.querySelector('[data-act="edit"]')?.addEventListener('click', async () => {
