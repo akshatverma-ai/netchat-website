@@ -1,11 +1,11 @@
 {
-  "versionName": "2.5.0",
-  "versionCode": 43,
+  "versionName": "2.5.1",
+  "versionCode": 44,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23298117,
-  "sha256": "8DECB211E145BAD709AEAC8D082131BE8DC9DBEF66021317EE26095626BBCF22",
-  "releaseNotes": "• Official Release v2.5.0 (Build 43)\n• AI Smart Auto-Pilot (Busy / Class / Driving Mode): Say \"1 ghante ke liye auto-reply laga do ki main class mein hoon\" or configure in Settings to craft contextual Hindi/Hinglish/English auto-replies with 15-min per-sender cooldown, ✨ Auto-Pilot badges & Auto-Pilot Summary\n• AI Chat Memory & Instant Recall (\"Yaad Rakhna\"): Ask \"Rahul ne kal kaunsa address bheja tha?\" or \"Mere unread messages mein koi important kaam hai kya?\" to search chats with 1-tap Jump to Message\n• Live Call Captioning & Real-Time Translation: Toggle CC / Translate (Hindi ↔ English) during active calls for floating Pastel Glass Subtitles",
+  "apkSizeBytes": 23299948,
+  "sha256": "3764A2316F0AE34BC92C285EA2750DE81D25BFEDADE75D1B7ACE8AECD9244F73",
+  "releaseNotes": "• Official Release v2.5.1 (Build 44)\n• Deterministic Action-First Voice Router: \"Akshu ki screen open karo\", \"settings open karo\", \"home screen pe jao\", \"abhi jo message aaya use delete karo\", and \"jo message kiya hai sabke paas se delete karo everyone me\" now execute deterministically in-app in <20ms without falling into GENERAL_QA\n• Delete For Everyone & Incoming Delete: Full voice support for deleting the latest incoming message locally or outgoing message for everyone across Firestore + Room/Web",
   "isMandatory": false
 }

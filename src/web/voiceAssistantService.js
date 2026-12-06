@@ -260,13 +260,28 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   if (/\b(?:battery|charging)\b/i.test(lower) && /\b(?:kitni|kitna|kya|percentage|percent|level|status|hai|check|how\s+much)\b/i.test(lower)) {
     return { type: 'LOCAL_BATTERY' };
   }
-  if ((lower.includes('delete') || lower.includes('unsend') || lower.includes('hata') || lower.includes('mitao') || lower.includes('wapas')) &&
-      (lower.includes('message') || lower.includes('msg') || lower.includes('sent') || lower.includes('wala'))) {
-    const delMatch = body.match(/^(.+?)\s+(?:ko|ka|ki|ke|from|to)?\s*(?:bheja\s+gaya\s+|abhi\s+ka\s+|last\s+|aakhri\s+|recent\s+|mera\s+)?(?:message|msg)\s+(?:delete|unsend|hatao|hata|mitao|remove)/i)
-      || body.match(/^(?:delete|unsend|remove|undo|hatao|mitao)\s+(?:my\s+|abhi\s+ka\s+|mera\s+)?(?:last|latest|recent|aakhri)?\s*(?:sent\s+)?(?:message|msg)(?:\s+(?:to|for|in|from)\s+(.+))?$/i);
-    let q = (delMatch && delMatch[1]) ? delMatch[1] : '';
-    q = q.replace(/\b(?:abhi|ka|ki|ke|mera|meri|last|latest|recent|aakhri|bheja|gaya|sent|wala|ye|this|my)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-    return { type: 'DELETE_LAST', contactQuery: q ? cleanContact(q) : null };
+  const hasDelVerb = lower.includes('delete') || lower.includes('unsend') || lower.includes('hata') || lower.includes('mitao') || lower.includes('remove') || lower.includes('wapas');
+  if (hasDelVerb) {
+    const forEveryone = /\b(?:everyone|sabke|sabhi|sab\s+ke|for\s+all|dono)\b/i.test(lower);
+    const hasDelTarget = forEveryone || lower.includes('message') || lower.includes('msg') || lower.includes('sent') || lower.includes('wala') || lower.includes('aaya') || lower.includes('bheja') || lower.includes('kiya') || lower.includes('last') || lower.includes('aakhri');
+    if (hasDelTarget) {
+      const targetDirection = /\b(?:aaya|received|incoming|mila|usne\s+bheja)\b/i.test(lower)
+        ? 'INCOMING'
+        : (forEveryone || /\b(?:bheja|kiya|mera|meri|sent|maine|outgoing)\b/i.test(lower))
+          ? 'OUTGOING'
+          : 'ANY';
+      const expFromTo = body.match(/^(?:delete|unsend|remove|undo|hatao|mitao)\s+(?:my\s+|last\s+|latest\s+)?(?:sent\s+)?(?:message|msg)\s+(?:to|for|in|from)\s+(.+)$/i);
+      const expPoss = body.match(/^([A-Za-z][A-Za-z0-9\s]{1,28}?)\s+(?:ko|ka|ki|ke)\s+(?:bheja\s+gaya\s+|last\s+|aakhri\s+|recent\s+)?(?:message|msg)\s+(?:delete|unsend|hatao|hata|mitao|remove)/i);
+      const rawCand = (expFromTo?.[1] || expPoss?.[1] || '').trim();
+      const delStop = new Set(['abhi', 'jo', 'maine', 'usne', 'use', 'usse', 'usko', 'ye', 'yeh', 'wo', 'woh', 'mera', 'meri', 'last', 'latest', 'recent', 'aakhri', 'bheja', 'aaya', 'kiya', 'wala', 'sabke', 'paas', 'liye', 'everyone', 'me', 'mein', 'se', 'hai', 'karo', 'kar', 'do', 'de', 'this', 'my', 'the', 'a']);
+      const kept = rawCand.split(/\s+/).filter((w) => w && !delStop.has(w.toLowerCase()));
+      return {
+        type: 'DELETE_LAST',
+        contactQuery: kept.length ? cleanContact(kept.join(' ')) : null,
+        forEveryone,
+        targetDirection,
+      };
+    }
   }
 
   // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
@@ -297,27 +312,31 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     if (messageBody) return { type: 'REPLY_LATEST', messageBody };
   }
 
-  // 0d. Full App Navigation
-  if (['back', 'back jao', 'go back', 'wapas jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
-  if (['settings kholo', 'open settings', 'settings dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
-  if (['unread dikhao', 'show unread', 'unread kholo', 'unread chats'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
-  if (['groups kholo', 'open groups', 'show groups', 'groups dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
-  if (['favorites kholo', 'open favorites', 'show favorites', 'favorites dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
-  if (['chats kholo', 'open chats', 'all chats', 'home jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
-  if (['calls kholo', 'open calls', 'call history dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
+  // 0d. Full App Navigation (Action-First before any Q&A)
+  if (/^(?:go\s+back|back\s+(?:jao|ja|karo|chalo)|wapas\s+(?:jao|chalo)|peeche\s+jao|back)$/i.test(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
+  if (/^(?:(?:open|show|go\s+to)\s+(?:app\s+)?settings?|settings?\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|khol|dikhao|pe\s+jao)|setting\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
+  if (/^(?:(?:open|show|go\s+to)\s+(?:my\s+)?profile|profile\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao|screen\s+kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'PROFILE' };
+  if (/^(?:(?:show|open)\s+unread(?:\s+chats?)?|unread\s+(?:chats?\s+)?(?:dikhao|dikha|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
+  if (/^(?:(?:show|open)\s+groups?|groups?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
+  if (/^(?:(?:show|open)\s+favorites?|favorites?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
+  if (/^(?:(?:open|show|go\s+to)\s+(?:all\s+chats?|chats?|home(?:\s+screen)?)|(?:all\s+)?chats?\s+(?:kholo|open\s+karo|khol)|home\s+(?:screen\s+)?(?:pe\s+jao|jao|open\s+karo|kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
+  if (/^(?:(?:open|show)\s+calls?(?:\s+history)?|calls?\s+(?:tab\s+|history\s+)?(?:kholo|open\s+karo|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
 
+  const reservedNavWords = new Set(['settings', 'setting', 'profile', 'unread', 'groups', 'favorites', 'calls', 'updates', 'status', 'chats', 'home', 'home screen']);
   const chatOpenPatterns = [
-    /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|khol\s+do|open\s+karo|dikhao|open)$/i,
-    /^(.+?)\s+(?:की|का)\s+चैट\s+(?:खोलो|दिखाओ)$/,
-    /^(?:open|show)\s+(.+?)(?:'s)?\s+chat$/i,
-    /^open\s+chat\s+(?:with\s+)?(.+)$/i,
-    /^(.+?)\s+(?:open\s+karo|kholo|khol\s+do)$/i,
+    /^(.+?)\s+(?:ki|ka|ke)\s+(?:chat|screen|profile)\s+(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar|dikhao|dikha|open)$/i,
+    /^(.+?)\s+(?:की|का)\s+(?:चैट|स्क्रीन)\s*(?:खोलो|खोल|दिखाओ|ओपन\s+करो)$/,
+    /^(.+?)\s+(?:ko)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|open)$/i,
+    /^(?:open|show)\s+(?:chat\s+(?:with\s+)?)?(.+?)(?:'s\s+chat|\s+chat|\s+screen)?$/i,
+    /^(.+?)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do)$/i,
   ];
   for (const re of chatOpenPatterns) {
     const m = body.match(re);
     if (m) {
       const contactQuery = cleanContact(m[1]);
-      if (contactQuery) return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
+      if (contactQuery && !reservedNavWords.has(contactQuery.toLowerCase())) {
+        return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
+      }
     }
   }
 
@@ -1084,10 +1103,13 @@ export class WebVoiceAssistantController {
 
     const targetLang = extractTranslationLanguage(primaryTranscript);
     const needsTranslation = Boolean(targetLang);
-    const isMemoryQuery = /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad\s+(?:hai|dilao)|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(primaryTranscript) ||
-      /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(primaryTranscript);
-    const isAutoPilotVoice = /\b(?:auto\s*-?\s*pilot|auto\s*-?\s*reply|busy\s+mode|class\s+mode|driving\s+mode)\b/i.test(primaryTranscript);
-    if (!needsTranslation && !isMemoryQuery && !isAutoPilotVoice && bestCmd.type !== 'UNKNOWN') {
+    const isLocalAction = bestCmd.type !== 'UNKNOWN';
+    const isMemoryQuery = !isLocalAction && (
+      /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad\s+(?:hai|dilao)|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(primaryTranscript) ||
+      /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(primaryTranscript)
+    );
+    const isAutoPilotVoice = !isLocalAction && /\b(?:auto\s*-?\s*pilot|auto\s*-?\s*reply|busy\s+mode|class\s+mode|driving\s+mode)\b/i.test(primaryTranscript);
+    if (!needsTranslation && !isMemoryQuery && !isAutoPilotVoice && isLocalAction) {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
@@ -1228,25 +1250,27 @@ export class WebVoiceAssistantController {
     return openChatConv;
   }
 
-  async executeDeleteLastWebMessage(targetConv = null, spokenOverride = '') {
+  async executeDeleteLastWebMessage(targetConv = null, spokenOverride = '', opts = { forEveryone: true, targetDirection: 'OUTGOING' }) {
     this.mode = 'EXECUTING';
     this.isVisible = true;
-    this.actionTitle = 'Deleting last message...';
-    this.actionSubtitle = targetConv?.name ? `Chat: ${targetConv.name}` : 'Checking recent outgoing messages';
+    this.actionTitle = opts?.forEveryone ? 'Deleting for everyone...' : 'Deleting message...';
+    this.actionSubtitle = targetConv?.name ? `Chat: ${targetConv.name}` : 'Checking recent messages';
     this.emit();
-    const res = await this.cb.onDeleteLastMessage?.(targetConv);
+    const res = await this.cb.onDeleteLastMessage?.(targetConv, opts);
     if (res && res.ok) {
-      const confirm = spokenOverride || `${res.name || 'Contact'} ko bheja gaya aakhri message delete kar diya hai${res.text ? `: ${res.text}` : '.'}`;
-      this.actionTitle = `Deleted (${res.name || 'Chat'})`;
-      this.actionSubtitle = res.text || 'Message deleted for everyone';
+      const confirm = spokenOverride || (res.forEveryone
+        ? 'Message sabke paas se delete kar diya hai'
+        : 'Message delete kar diya hai');
+      this.actionTitle = res.forEveryone ? `Deleted For Everyone (${res.name || 'Chat'})` : `Deleted (${res.name || 'Chat'})`;
+      this.actionSubtitle = res.text || confirm;
       this.emit();
       this.speak(confirm);
       this.mode = 'IDLE';
       this.scheduleHide(2800);
     } else {
-      const msg = 'Koi bheja gaya message delete karne ke liye nahi mila.';
+      const msg = 'Koi message delete karne ke liye nahi mila.';
       this.mode = 'IDLE';
-      this.actionTitle = 'No Sent Message Found';
+      this.actionTitle = 'No Message Found';
       this.actionSubtitle = msg;
       this.emit();
       this.speak(msg);
@@ -1611,7 +1635,10 @@ export class WebVoiceAssistantController {
 
     if (cmd.type === 'DELETE_LAST') {
       const targetConv = cmd.contactQuery ? matchWebContact(cmd.contactQuery, convs).bestMatch : null;
-      this.executeDeleteLastWebMessage(targetConv);
+      this.executeDeleteLastWebMessage(targetConv, '', {
+        forEveryone: Boolean(cmd.forEveryone),
+        targetDirection: cmd.targetDirection || 'ANY',
+      });
       return;
     }
 

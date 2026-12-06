@@ -2765,16 +2765,34 @@ window.addEventListener('beforeunload', () => {
           text: `${conv.unreadCount > 0 ? `(${conv.unreadCount} unread) ` : ''}${conv.lastMessageText || ''}`,
         }));
       },
-      onDeleteLastMessage: async (targetConv) => {
+      onDeleteLastMessage: async (targetConv, opts = {}) => {
+        const forEveryone = Boolean(opts?.forEveryone);
+        const dir = opts?.targetDirection || 'ANY';
         const resolvedConv = targetConv || getActiveConversation();
         const convList = resolvedConv ? [resolvedConv] : [...(appState.conversations || [])];
         for (const conv of convList) {
-          const msgs = (store?.getMessages?.(conv.chatId) || [])
-            .filter((m) => m.senderUid === currentUser?.uid && !m.deletedForEveryone);
-          const lastOut = msgs[msgs.length - 1];
-          if (lastOut?.id) {
-            await deleteMessageForEveryone(conv.chatId, lastOut.id);
-            return { ok: true, name: conv.name || conv.email || 'Contact', text: lastOut.text || '' };
+          const allMsgs = (store?.getMessages?.(conv.chatId) || []).filter((m) => !m.deletedForEveryone);
+          if (!allMsgs.length) continue;
+          let picked = null;
+          if (forEveryone) {
+            const outMsgs = allMsgs.filter((m) => m.senderId === currentUser?.uid);
+            picked = outMsgs[outMsgs.length - 1] || null;
+          } else if (dir === 'INCOMING') {
+            const inMsgs = allMsgs.filter((m) => m.senderId !== currentUser?.uid);
+            picked = inMsgs[inMsgs.length - 1] || allMsgs[allMsgs.length - 1];
+          } else if (dir === 'OUTGOING') {
+            const outMsgs = allMsgs.filter((m) => m.senderId === currentUser?.uid);
+            picked = outMsgs[outMsgs.length - 1] || allMsgs[allMsgs.length - 1];
+          } else {
+            picked = allMsgs[allMsgs.length - 1];
+          }
+          if (picked?.id) {
+            if (forEveryone) {
+              await deleteMessageForEveryone(conv.chatId, picked.id);
+            } else {
+              store?.hideMessageForMe(picked.id);
+            }
+            return { ok: true, forEveryone, name: conv.name || conv.email || 'Contact', text: picked.text || '' };
           }
         }
         return { ok: false };
@@ -2824,7 +2842,11 @@ window.addEventListener('beforeunload', () => {
         }
         if (dest === 'SETTINGS') {
           switchTab('profile');
-          return 'Opening settings';
+          return 'Settings khol di hai';
+        }
+        if (dest === 'PROFILE') {
+          switchTab('profile');
+          return 'Profile khol di hai';
         }
         if (dest === 'CALLS') {
           switchTab('calls');

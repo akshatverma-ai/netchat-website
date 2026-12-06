@@ -461,6 +461,20 @@ export class NetchatWebStore {
     this.profileUnsubs = new Map();
     this.initialChatSnapshotsDone = new Set();
     this.seenIncomingMsgIds = new Set();
+    try {
+      this.deletedForMeIds = new Set(JSON.parse(localStorage.getItem(`nc_del_me_${uid}`) || '[]'));
+    } catch {
+      this.deletedForMeIds = new Set();
+    }
+  }
+
+  hideMessageForMe(msgId) {
+    if (!msgId) return;
+    this.deletedForMeIds.add(msgId);
+    try {
+      localStorage.setItem(`nc_del_me_${this.uid}`, JSON.stringify([...this.deletedForMeIds].slice(-300)));
+    } catch {}
+    this.emit();
   }
 
   start() {
@@ -597,6 +611,8 @@ export class NetchatWebStore {
 
           if (this.blockedUids.has(senderId) && senderId !== this.uid) return;
           if (this.clearedAtMs > 0 && createdAt <= this.clearedAtMs) return;
+          const resolvedMsgId = data.id || d.id;
+          if (this.deletedForMeIds.has(resolvedMsgId)) return;
 
           const msgType = String(data.type || 'TEXT').toUpperCase();
           const thumbUrl = data.thumbnailUrl
