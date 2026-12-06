@@ -293,36 +293,44 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     }
   }
 
-  // 1a. Spoken-Text-to-Voice-Note (TTS)
-  const ttsVoicePatterns = [
-    /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message\s+|msg\s+|note\s+)?(?:mein|me)\s+(?:bolo\s+|bol\s+do\s+|likho\s+|kaho\s+|ki\s+)?(.+?)(?:\s+(?:bhejo|bhej\s+do|send\s+karo|send))?$/i,
-    /^(.+?)\s+(?:ko|to)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo)\s+(?:bhejo|bhej\s+do|karo|send\s+karo)\s*(?:ki|that|saying|:)\s+(.+)$/i,
-    /^(.+?)\s+(?:को)\s+(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट)?\s*(?:में)\s*(?:बोलो|लिखो|कि)?\s*(.+?)(?:\s+(?:भेजो|भेज\s+दो))?$/,
-    /^(?:send|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+?)\s+(?:saying|that|with\s+text|:)\s+(.+)$/i,
-  ];
-  for (const re of ttsVoicePatterns) {
-    const m = body.match(re);
-    if (m) {
-      const contactQuery = cleanContact(m[1]);
-      let spokenText = (m[2] || '').trim();
-      if (/record/i.test(spokenText)) continue;
-      spokenText = cleanMsgBody(spokenText.replace(/\s+(?:bhejo|bhej\s+do|send\s+karo|भेजो)$/i, ''));
-      if (contactQuery && spokenText) return { type: 'SEND_TTS_VOICE', contactQuery, spokenText };
-    }
-  }
+function hasExplicitVoiceKeyword(text = '') {
+  const low = String(text || '').toLowerCase();
+  return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
+    || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
+}
 
-  // 1b. Live Mic Voice Note Recording
-  const voicePatterns = [
-    /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo|recording)\s+(?:record\s+karke\s+)?(?:bhejo|bhej\s+do|karo|send\s+karo|send|record\s+karo)(?:\s+.*)?$/i,
-    /^(.+?)\s+(?:को|के\s+लिए)\s+(?:एक\s+)?(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट|संदेश)\s*(?:रिकॉर्ड\s+करके\s+)?(?:भेजो|भेज\s+दो|करो)?(?:\s+.*)?$/,
-    /^(?:send|record|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+)$/i,
-    /^(?:voice\s+(?:message|msg|note)|audio\s+message)\s+(?:to\s+|for\s+)?(.+)$/i,
-  ];
-  for (const re of voicePatterns) {
-    const m = body.match(re);
-    if (m) {
-      const contactQuery = cleanContact(m[1]);
-      if (contactQuery) return { type: 'SEND_VOICE', contactQuery };
+  // 1a. Spoken-Text-to-Voice-Note (TTS) — strictly requires explicit voice/audio/awaaz keyword
+  if (hasExplicitVoiceKeyword(body)) {
+    const ttsVoicePatterns = [
+      /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?(?:voice\s+(?:message\s+|msg\s+|note\s+)?(?:mein|me)|awaaz\s+mein|awaz\s+mein)\s+(?:bolo\s+|bol\s+do\s+|likho\s+|kaho\s+|ki\s+)?(.+?)(?:\s+(?:bhejo|bhej\s+do|send\s+karo|send))?$/i,
+      /^(.+?)\s+(?:ko|to)\s+(?:ek\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:bhejo|bhej\s+do|karo|send\s+karo)\s*(?:ki|that|saying|:)\s+(.+)$/i,
+      /^(.+?)\s+(?:को)\s+(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट)?\s*(?:में)\s*(?:बोलो|लिखो|कि)?\s*(.+?)(?:\s+(?:भेजो|भेज\s+दो))?$/,
+      /^(?:send|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+?)\s+(?:saying|that|with\s+text|:)\s+(.+)$/i,
+    ];
+    for (const re of ttsVoicePatterns) {
+      const m = body.match(re);
+      if (m) {
+        const contactQuery = cleanContact(m[1]);
+        let spokenText = (m[2] || '').trim();
+        if (/record/i.test(spokenText)) continue;
+        spokenText = cleanMsgBody(spokenText.replace(/\s+(?:bhejo|bhej\s+do|send\s+karo|भेजो)$/i, ''));
+        if (contactQuery && spokenText) return { type: 'SEND_TTS_VOICE', contactQuery, spokenText };
+      }
+    }
+
+    // 1b. Live Mic Voice Note Recording
+    const voicePatterns = [
+      /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo|recording)\s+(?:record\s+karke\s+)?(?:bhejo|bhej\s+do|karo|send\s+karo|send|record\s+karo)(?:\s+.*)?$/i,
+      /^(.+?)\s+(?:को|के\s+लिए)\s+(?:एक\s+)?(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट|संदेश)\s*(?:रिकॉर्ड\s+करके\s+)?(?:भेजो|भेज\s+दो|करो)?(?:\s+.*)?$/,
+      /^(?:send|record|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+)$/i,
+      /^(?:voice\s+(?:message|msg|note)|audio\s+message)\s+(?:to\s+|for\s+)?(.+)$/i,
+    ];
+    for (const re of voicePatterns) {
+      const m = body.match(re);
+      if (m) {
+        const contactQuery = cleanContact(m[1]);
+        if (contactQuery) return { type: 'SEND_VOICE', contactQuery };
+      }
     }
   }
 
@@ -376,7 +384,7 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
   }
 
   const textPatterns = [
-    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s+do|bhej\s+de|bol\s+do|bol\s+de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
+    /^(.+?)\s+(?:ko|to)\s+(?:(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s+do|bhej\s+de|bol\s+do|bol\s+de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
     /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/,
     /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i,
     /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i,
@@ -1195,6 +1203,11 @@ export class WebVoiceAssistantController {
       this.actionSubtitle = `"${body}"`;
       this.emit();
       this.speak(confirm);
+      this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 360) });
+      this.conversationHistory.push({ role: 'assistant', content: String(confirm).slice(0, 360) });
+      if (this.conversationHistory.length > 6) {
+        this.conversationHistory = this.conversationHistory.slice(-6);
+      }
       Promise.resolve(this.cb.onSendText?.(target, body)).finally(() => {
         this.mode = 'IDLE';
         this.scheduleHide(3000);

@@ -1,11 +1,11 @@
 {
-  "versionName": "2.3.1",
-  "versionCode": 40,
+  "versionName": "2.4.0",
+  "versionCode": 41,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23281739,
-  "sha256": "3353453388F8C0B85728BB58D6A794950A11619BA3F6B2C81C5A16607C767ACD",
-  "releaseNotes": "• Official Release v2.3.1 (Build 40)\n• Instant <100ms On-Device App Actions: Send messages, TTS voice notes, delete your last sent message, open any chat or tab, place/cut calls, and check Date/Time/Battery/Unread directly on-device with zero network blocking\n• Resilient Cloudflare Worker AI Brain Fix: Replaced deprecated llama-3.1-8b-instruct with @cf/meta/llama-3.1-8b-instruct-fast & @cf/meta/llama-3.3-70b-instruct-fp8-fast + strict JSON schema + real-time IST clock injection + zero-key OpenAI fallback\n• Accurate Translation & Multi-Turn Q&A: Seamless Hindi/Hinglish <-> English translate-before-send and intelligent bilingual Q&A in <1s",
+  "apkSizeBytes": 23281742,
+  "sha256": "B5DB8CFA31F17E5ACC5D3587778C03C0E772179F0EE639AF1D4C943A48ABD1B9",
+  "releaseNotes": "• Official Release v2.4.0 (Build 41)\n• Foreground-Only Wake Word & Zero Media Interruption: \"Hey Netchat\" runs only while Netchat is open in the foreground and automatically pauses whenever videos or music are playing (AudioManager.isMusicActive), with <150ms partial-result wake detection\n• Hindi & English Translate-Before-Send Fix: \"Akshu ko Hindi/English mein message karo...\" strictly sends translated text messages (SEND_MESSAGE) without ever triggering TTS voice notes unless \"voice message\", \"voice note\", or \"awaaz mein\" is explicitly spoken\n• Companion AI Brain & Multi-Turn Memory: Rich bilingual Q&A across studies, coding, general knowledge & multi-turn follow-up actions (e.g. \"Iska short note Akshu ko bhej do\")",
   "isMandatory": false
 }
