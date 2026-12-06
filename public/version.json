@@ -1,11 +1,11 @@
 {
-  "versionName": "2.4.0",
-  "versionCode": 41,
+  "versionName": "2.4.1",
+  "versionCode": 42,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23281742,
-  "sha256": "B5DB8CFA31F17E5ACC5D3587778C03C0E772179F0EE639AF1D4C943A48ABD1B9",
-  "releaseNotes": "• Official Release v2.4.0 (Build 41)\n• Foreground-Only Wake Word & Zero Media Interruption: \"Hey Netchat\" runs only while Netchat is open in the foreground and automatically pauses whenever videos or music are playing (AudioManager.isMusicActive), with <150ms partial-result wake detection\n• Hindi & English Translate-Before-Send Fix: \"Akshu ko Hindi/English mein message karo...\" strictly sends translated text messages (SEND_MESSAGE) without ever triggering TTS voice notes unless \"voice message\", \"voice note\", or \"awaaz mein\" is explicitly spoken\n• Companion AI Brain & Multi-Turn Memory: Rich bilingual Q&A across studies, coding, general knowledge & multi-turn follow-up actions (e.g. \"Iska short note Akshu ko bhej do\")",
+  "apkSizeBytes": 23281741,
+  "sha256": "496B895060E7F4FC688F204CE1A0D614E2DBAEE64C758B55B34161794392E65B",
+  "releaseNotes": "• Official Release v2.4.1 (Build 42)\n• Action-First Translate-Before-Send Fix: Contact-directed Hindi/English translation commands in both word orders (including trailing \"Rahul ko good morning message karo Hindi mein\") always translate & send clean messages without ever falling into GENERAL_QA\n• Clean Voice Q&A Brain: Crisp 2-3 sentence Hindi, Hinglish, and English answers with zero parenthetical translations or echoed prompts across Android, Web, and Cloudflare Workers AI",
   "isMandatory": false
 }

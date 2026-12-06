@@ -144,6 +144,34 @@ export function parseIncomingCallPhrase(transcript = '') {
   return null;
 }
 
+export function extractTranslationLanguage(rawTranscript = '') {
+  const text = normalizeVoiceText(rawTranscript);
+  const low = text.toLowerCase();
+  if (/\b(?:in\s+english|english\s+(?:mein|me|main)|angrezi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+english)\b/i.test(low) ||
+      /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
+    return 'en';
+  }
+  if (/\b(?:in\s+hindi|hindi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+hindi)\b/i.test(low) ||
+      /हिंदी\s*(?:में)/.test(text)) {
+    return 'hi';
+  }
+  return null;
+}
+
+export function stripTranslationClauses(raw = '') {
+  return String(raw || '')
+    .replace(/\b(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)|translate\s+(?:it\s+)?(?:to|in)\s+(?:english|hindi))\b/gi, ' ')
+    .replace(/(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasExplicitVoiceKeyword(text = '') {
+  const low = String(text || '').toLowerCase();
+  return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
+    || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
+}
+
 function cleanContact(raw = '') {
   return raw
     .trim()
@@ -293,12 +321,6 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     }
   }
 
-function hasExplicitVoiceKeyword(text = '') {
-  const low = String(text || '').toLowerCase();
-  return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
-    || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
-}
-
   // 1a. Spoken-Text-to-Voice-Note (TTS) — strictly requires explicit voice/audio/awaaz keyword
   if (hasExplicitVoiceKeyword(body)) {
     const ttsVoicePatterns = [
@@ -383,17 +405,23 @@ function hasExplicitVoiceKeyword(text = '') {
     }
   }
 
-  const textPatterns = [
-    /^(.+?)\s+(?:ko|to)\s+(?:(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s+do|bhej\s+de|bol\s+do|bol\s+de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:ki|that|saying|boldo|:)?\s+(.+)$/i,
-    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/,
-    /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i,
-    /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i,
+  const textEntries = [
+    // Order A: "<Contact> ko [Hindi mein] message karo [ki] <body...>"
+    { re: /^(.+?)\s+(?:ko|to)\s+(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s+do|bhej\s+de|bol\s+do|bol\s+de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s*)?(?:ki|that|saying|boldo|:)?\s+(.+)$/i, swap: false },
+    { re: /^(.+?)\s+(?:को)\s+(?:(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)\s*)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/, swap: false },
+    // Order B (Hindi SOV): "<Contact> ko <body...> message karo [Hindi mein]"
+    { re: /^(.+?)\s+(?:ko|to)\s+(.+?)\s+(?:ka\s+|ki\s+|ek\s+)?(?:message|msg|text|whatsapp|netchat)\s*(?:karo|kar\s+do|kar\s+de|bhejo|bhej\s+do|bhej\s+de|likho|likh\s+do|send\s+karo|send)(?:\s+(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)(?:\s+(?:mein|me|main))?))?$/i, swap: false },
+    { re: /^(.+?)\s+(?:को)\s+(.+?)\s+(?:का\s+|की\s+|एक\s+)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|कर\s+दो|भेजो|भेज\s+दो|लिखो)(?:\s+(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?)?$/, swap: false },
+    // English patterns
+    { re: /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i, swap: false },
+    { re: /^(?:send|text|message|msg)\s+(.+?)\s+to\s+(.+?)(?:\s+(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)))?$/i, swap: true },
+    { re: /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i, swap: false },
   ];
-  for (const re of textPatterns) {
+  for (const { re, swap } of textEntries) {
     const m = body.match(re);
     if (m) {
-      const contactQuery = cleanContact(m[1]);
-      const messageBody = cleanMsgBody(m[2]);
+      const contactQuery = cleanContact(stripTranslationClauses(swap ? m[2] : m[1]));
+      const messageBody = cleanMsgBody(stripTranslationClauses(swap ? m[1] : m[2]));
       if (contactQuery && messageBody) return { type: 'SEND_TEXT', contactQuery, messageBody };
     }
   }
@@ -1050,21 +1078,48 @@ export class WebVoiceAssistantController {
       }
     }
 
-    const needsTranslation = /\b(?:in\s+english|english\s+mein|english\s+me|english\s+main|translate\s+to\s+english|angrezi\s+mein|in\s+hindi|hindi\s+mein|hindi\s+me|hindi\s+main|translate\s+to\s+hindi|translate)\b/i.test(primaryTranscript);
+    const targetLang = extractTranslationLanguage(primaryTranscript);
+    const needsTranslation = Boolean(targetLang);
     if (!needsTranslation && bestCmd.type !== 'UNKNOWN') {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
 
+    let aiHints = null;
+    if (needsTranslation && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
+      const matched = matchWebContact(bestCmd.contactQuery, convs);
+      if (matched.ambiguous && matched.ambiguous.length > 1) {
+        this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+        return;
+      }
+      aiHints = {
+        forceIntent: bestCmd.type === 'SEND_TTS_VOICE' ? 'SEND_TTS_VOICE' : 'SEND_MESSAGE',
+        forceTargetContactName: matched.bestMatch?.name || bestCmd.contactQuery,
+        rawMessage: bestCmd.type === 'SEND_TTS_VOICE' ? bestCmd.spokenText : bestCmd.messageBody,
+        targetLanguage: targetLang,
+      };
+    }
+
     this.mode = 'EXECUTING';
     this.isVisible = true;
-    this.actionTitle = 'Hey Netchat';
-    this.actionSubtitle = 'Thinking...';
+    this.actionTitle = aiHints ? 'Translating & sending...' : 'Hey Netchat';
+    this.actionSubtitle = aiHints ? `${aiHints.forceTargetContactName} • ${targetLang === 'hi' ? 'Hindi' : 'English'}` : 'Thinking...';
     this.emit();
 
-    const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs);
+    const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs, aiHints);
     if (aiResult) {
-      this.executeAiWebResult(aiResult, primaryTranscript, convs);
+      if (aiHints && (aiResult.intent === 'GENERAL_QA' || !aiResult.messageBody)) {
+        const coerced = {
+          ...aiResult,
+          intent: aiHints.forceIntent,
+          targetContactName: aiResult.targetContactName || aiHints.forceTargetContactName,
+          messageBody: aiResult.messageBody || aiHints.rawMessage,
+          translatedLanguage: aiResult.translatedLanguage || aiHints.targetLanguage,
+        };
+        this.executeAiWebResult(coerced, primaryTranscript, convs);
+      } else {
+        this.executeAiWebResult(aiResult, primaryTranscript, convs);
+      }
     } else {
       const strippedLow = stripWakeWord(primaryTranscript).toLowerCase();
       if ((strippedLow.includes('delete') || strippedLow.includes('unsend') || strippedLow.includes('hatao') || strippedLow.includes('mitao')) &&
@@ -1076,7 +1131,7 @@ export class WebVoiceAssistantController {
     }
   }
 
-  async queryVoiceAgentApi(transcript, convs) {
+  async queryVoiceAgentApi(transcript, convs, aiHints = null) {
     try {
       const token = await this.cb.getIdToken?.();
       if (!token || !transcript) return null;
@@ -1098,7 +1153,7 @@ export class WebVoiceAssistantController {
           text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
         }));
 
-      const payloadStr = JSON.stringify({
+      const payloadObj = {
         transcript,
         contacts,
         currentOpenChat,
@@ -1106,7 +1161,14 @@ export class WebVoiceAssistantController {
         recentMessages,
         conversationHistory: this.conversationHistory.slice(-6),
         preferredLanguage,
-      });
+      };
+      if (aiHints) {
+        if (aiHints.forceIntent) payloadObj.forceIntent = aiHints.forceIntent;
+        if (aiHints.forceTargetContactName) payloadObj.forceTargetContactName = aiHints.forceTargetContactName;
+        if (aiHints.rawMessage) payloadObj.rawMessage = aiHints.rawMessage;
+        if (aiHints.targetLanguage) payloadObj.targetLanguage = aiHints.targetLanguage;
+      }
+      const payloadStr = JSON.stringify(payloadObj);
 
       const endpoints = [
         'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/voice-agent',
