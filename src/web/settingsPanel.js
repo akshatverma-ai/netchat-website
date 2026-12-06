@@ -5,6 +5,11 @@ import {
   sendTestWebNotification,
   estimateWebStorageBytes,
   checkLiveLatestRelease,
+  getAutoPilotState,
+  activateAutoPilot,
+  disableAutoPilot,
+  getAutoPilotLogs,
+  clearAutoPilotLogs,
 } from './settingsService.js';
 import {
   applyPrivacyVisibility,
@@ -90,7 +95,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>Settings &amp; Profile</h2>
           </div>
-          <span class="nc-verified-pill">v2.4.1</span>
+          <span class="nc-verified-pill">v2.5.0</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
@@ -179,6 +184,48 @@ export function renderFullSettingsTab(host, ctx) {
             ${renderSelectRow('voiceLangSelect', 'Assistant Language', 'Hindi, Hinglish &amp; English recognition language', ['Auto Bilingual (Hindi + English)', 'Hindi (hi-IN)', 'English (en-IN)'], settings.voiceAssistantLanguage)}
           </div>
 
+          <!-- 4C. AI SMART AUTO-PILOT ("BUSY / CLASS / DRIVING MODE") -->
+          ${(() => {
+            const ap = getAutoPilotState(uid);
+            const logs = getAutoPilotLogs(uid);
+            const remLabel = ap.enabled
+              ? (ap.untilMs > 0 ? `Active • ~${Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000))} min left` : 'Active • Until turned off')
+              : 'Off • Say "1 ghante ke liye auto-reply laga do ki main class mein hoon"';
+            const durLabel = ap.durationMinutes === 30 ? '30 mins' : ap.durationMinutes === 120 ? '2 hours' : ap.durationMinutes === 0 ? 'Until turned off' : '1 hour';
+            const logsHtml = logs.length === 0
+              ? '<div style="font-size:12px;color:var(--nc-text-muted);padding:4px 0;">No auto-replies sent yet.</div>'
+              : logs.slice(0, 5).map((l) => `
+                  <div style="font-size:12px;padding:6px 8px;border-radius:10px;background:rgba(139,92,246,0.06);margin-top:6px;">
+                    <div style="font-weight:700;color:var(--nc-text);">✨ Auto-Pilot → ${esc(l.senderName || 'Peer')}</div>
+                    <div style="color:var(--nc-purple);margin-top:2px;">"${esc(l.replySent || '')}"</div>
+                  </div>
+                `).join('');
+            return `
+              <div class="nc-glass-card nc-settings-group">
+                <div class="nc-settings-sec-title">AI SMART AUTO-PILOT (BUSY / CLASS / DRIVING)</div>
+                ${renderToggleRow('autoPilotToggle', 'AI Smart Auto-Pilot', remLabel, ap.enabled)}
+                <div style="padding:8px 16px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(15,23,42,0.05);">
+                  <label style="font-size:12px;font-weight:600;color:var(--nc-text-dim);">Your Current Status (used by AI for contextual replies)</label>
+                  <div style="display:flex;gap:8px;">
+                    <input id="autoPilotStatusInput" type="text" class="nc-input" value="${esc(ap.status)}" placeholder="e.g. Main class mein hoon" style="height:36px;font-size:13px;flex:1;">
+                    <button type="button" id="autoPilotSaveStatusBtn" class="nc-btn-secondary" style="height:36px;padding:0 12px;font-size:12px;">Save</button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${['Main class mein hoon', 'Driving right now', 'In a meeting', 'Busy, will reply soon'].map((p) => `<button type="button" class="nc-voice-chip ap-preset-chip" data-ap-preset="${esc(p)}" style="font-size:11px;padding:4px 10px;">${esc(p)}</button>`).join('')}
+                  </div>
+                </div>
+                ${renderSelectRow('autoPilotDurationSelect', 'Auto-Pilot Duration', 'How long AI should auto-reply (max once per 15 min per sender)', ['30 mins', '1 hour', '2 hours', 'Until turned off'], durLabel)}
+                <div style="padding:10px 16px 12px;border-top:1px solid rgba(15,23,42,0.05);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:12.5px;font-weight:700;color:var(--nc-text);">Auto-Pilot Summary (${logs.length})</span>
+                    ${logs.length > 0 ? '<button type="button" id="clearAutoPilotLogsBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;">Clear</button>' : ''}
+                  </div>
+                  ${logsHtml}
+                </div>
+              </div>
+            `;
+          })()}
+
           <!-- 5. STORAGE, DATA & NETWORK -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">STORAGE, DATA &amp; NETWORK</div>
@@ -191,7 +238,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 6. APP UPDATES & HELP -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.4.1 • Tap to check latest APK &amp; release', 'Check')}
+            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.5.0 • Tap to check latest APK &amp; release', 'Check')}
             <div class="nc-settings-row" style="cursor:default;">
               <div style="flex:1;">
                 <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
@@ -364,6 +411,51 @@ export function renderFullSettingsTab(host, ctx) {
     wireVoiceToggle('voiceWakeToggle', 'voiceWakeWordEnabled', 'Hey Netchat Wake Word');
     wireVoiceToggle('announceCallerToggle', 'announceIncomingCaller', 'Incoming Caller Announcer');
     wireVoiceToggle('voiceCallAnswerToggle', 'voiceCallAnswerEnabled', 'Voice Call Pick-Up & Cut');
+
+    const mapDurationLabelToMin = (lbl) => lbl === '30 mins' ? 30 : lbl === '2 hours' ? 120 : lbl === 'Until turned off' ? 0 : 60;
+    document.getElementById('autoPilotToggle')?.addEventListener('click', () => {
+      const curAp = getAutoPilotState(uid);
+      if (curAp.enabled) {
+        disableAutoPilot(uid);
+        showToast('AI Smart Auto-Pilot disabled');
+      } else {
+        const statusInput = document.getElementById('autoPilotStatusInput')?.value || curAp.status;
+        activateAutoPilot(uid, { status: statusInput, durationMinutes: curAp.durationMinutes });
+        showToast('AI Smart Auto-Pilot activated');
+      }
+      renderMainSettings();
+    });
+    document.getElementById('autoPilotSaveStatusBtn')?.addEventListener('click', () => {
+      const val = document.getElementById('autoPilotStatusInput')?.value?.trim();
+      if (!val) return;
+      saveWebSettings(uid, { autoPilotStatus: val });
+      showToast('Auto-Pilot status saved');
+    });
+    document.querySelectorAll('.ap-preset-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.apPreset || '';
+        const inp = document.getElementById('autoPilotStatusInput');
+        if (inp) inp.value = val;
+        saveWebSettings(uid, { autoPilotStatus: val });
+        showToast(`Status set: ${val}`);
+      });
+    });
+    document.getElementById('autoPilotDurationSelect')?.addEventListener('change', (e) => {
+      const mins = mapDurationLabelToMin(e.target.value);
+      const curAp = getAutoPilotState(uid);
+      if (curAp.enabled) {
+        activateAutoPilot(uid, { status: curAp.status, durationMinutes: mins });
+      } else {
+        saveWebSettings(uid, { autoPilotDurationMinutes: mins });
+      }
+      renderMainSettings();
+      showToast(`Auto-Pilot duration: ${e.target.value}`);
+    });
+    document.getElementById('clearAutoPilotLogsBtn')?.addEventListener('click', () => {
+      clearAutoPilotLogs(uid);
+      renderMainSettings();
+      showToast('Auto-Pilot summary cleared');
+    });
 
     document.getElementById('voiceLangSelect')?.addEventListener('change', (e) => {
       const val = e.target.value;

@@ -31,7 +31,16 @@ import {
 } from './mediaService.js';
 import { WebRtcCallController, VIDEO_CALL_FILTERS } from './webrtcCallService.js';
 import { WebVoiceAssistantController } from './voiceAssistantService.js';
-import { getWebSettings, saveWebSettings, applyThemeAndFont, playConversationTone } from './settingsService.js';
+import {
+  getWebSettings,
+  saveWebSettings,
+  applyThemeAndFont,
+  playConversationTone,
+  getAutoPilotState,
+  activateAutoPilot,
+  disableAutoPilot,
+  appendAutoPilotLog,
+} from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
 const rootEl = document.getElementById('netchatWebRoot');
@@ -47,6 +56,8 @@ let voiceController = null;
 let lastAnnouncedIncomingCallId = null;
 let typingUnsub = null;
 let typingTimeout = null;
+const autoPilotLastRepliedBySender = new Map();
+const AUTO_PILOT_COOLDOWN_MS = 15 * 60 * 1000;
 
 let appState = {
   activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
@@ -503,6 +514,12 @@ function renderWorkspaceSkeleton() {
         </div>
 
         <div class="nc-call-top-actions">
+          <button type="button" id="callCcBtn" class="nc-call-glass-icon-btn nc-call-cc-pill" title="Live Call Captions (CC)">
+            <span>CC</span>
+          </button>
+          <button type="button" id="callCcTranslateBtn" class="nc-call-glass-icon-btn nc-call-cc-pill" title="Live Call Translation (Hindi ↔ English)">
+            <span id="callCcTranslateLabel">Translate: Off</span>
+          </button>
           <button type="button" id="callSysPipBtn" class="nc-call-glass-icon-btn" title="System Picture-in-Picture" style="display:none;">
             <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/>
@@ -557,6 +574,11 @@ function renderWorkspaceSkeleton() {
             </button>
           </div>
         </div>
+      </div>
+
+      <div id="callLiveSubtitleBar" class="nc-call-subtitle-pill" style="display:none;">
+        <div id="callLiveSubtitleOriginal" class="nc-call-subtitle-orig"></div>
+        <div id="callLiveSubtitleTranslated" class="nc-call-subtitle-trans"></div>
       </div>
 
       <div id="callFilterStrip" class="nc-filter-strip" style="display:none;"></div>
@@ -1427,6 +1449,8 @@ function bindWorkspaceEvents() {
   };
   document.getElementById('callFilterBtn')?.addEventListener('click', toggleFilterStrip);
   document.getElementById('callTopFilterBtn')?.addEventListener('click', toggleFilterStrip);
+  document.getElementById('callCcBtn')?.addEventListener('click', () => callController?.toggleLiveCaptions());
+  document.getElementById('callCcTranslateBtn')?.addEventListener('click', () => callController?.cycleCaptionTranslateMode());
 
   document.getElementById('callSysPipBtn')?.addEventListener('click', async () => {
     try {
@@ -2245,13 +2269,18 @@ function renderMessages() {
       : '';
 
     const showTextLine = msg.deletedForEveryone || msg.type === 'TEXT' || !msg.mediaUrl;
+    const rawMsgText = String(msg.text || '');
+    const isAutoPilotMsg = !msg.deletedForEveryone && /^✨\s*Auto-Pilot\s*[•:\-]/i.test(rawMsgText);
+    const displayMsgText = isAutoPilotMsg ? rawMsgText.replace(/^✨\s*Auto-Pilot\s*[•:\-]\s*/i, '') : rawMsgText;
+    const autoPilotBadgeHtml = isAutoPilotMsg ? '<div class="nc-autopilot-badge">✨ Auto-Pilot</div>' : '';
     row.innerHTML = `
       <div class="nc-msg-bubble-wrap">
         ${incomingAvatarHtml}
         <div class="nc-bubble ${msg.deletedForEveryone ? 'deleted' : ''}">
+          ${autoPilotBadgeHtml}
           ${replyHtml}
           <div class="nc-media-slot"></div>
-          ${showTextLine ? `<div>${escapeHtml(msg.text)}</div>` : ''}
+          ${showTextLine ? `<div>${escapeHtml(displayMsgText)}</div>` : ''}
           <div class="nc-msg-footer">
             ${msg.edited && !msg.deletedForEveryone ? '<span>edited</span>' : ''}
             <span>${formatTime(msg.createdAt)}</span>
@@ -2386,10 +2415,31 @@ function renderVoiceAssistantPill(vState) {
       <button type="button" id="voicePillCancelBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-error);">Cancel</button>
     </div>
     ${vState.transcript ? `<div class="nc-voice-transcript">"${escapeHtml(vState.transcript)}"</div>` : ''}
+    ${vState.memoryAction?.chatId ? `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;">
+        <span style="font-size:11.5px;color:var(--nc-text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(vState.memoryAction.contactName || 'Chat')}: ${escapeHtml(vState.memoryAction.snippet || '')}</span>
+        <button type="button" id="voiceJumpMemoryBtn" class="nc-voice-chip" style="background:var(--nc-grad-primary);color:#fff;border:none;flex-shrink:0;">Jump to Message</button>
+      </div>
+    ` : ''}
     ${candidatesHtml}
   `;
 
   document.getElementById('voicePillCancelBtn')?.addEventListener('click', () => voiceController?.cancel());
+  document.getElementById('voiceJumpMemoryBtn')?.addEventListener('click', () => {
+    const act = vState.memoryAction;
+    if (!act?.chatId) return;
+    switchTab('chats');
+    openChatInUi(act.chatId);
+    setTimeout(() => {
+      if (!act.messageId) return;
+      const targetRow = document.querySelector(`.nc-msg-row[data-msg-id="${CSS.escape(act.messageId)}"]`);
+      if (targetRow) {
+        targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetRow.classList.add('nc-highlight-flash');
+        setTimeout(() => targetRow.classList.remove('nc-highlight-flash'), 2400);
+      }
+    }, 260);
+  });
   pill.querySelectorAll('[data-voice-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.voicePick);
@@ -2574,6 +2624,33 @@ function renderCallOverlay(callState) {
   document.getElementById('callMuteBtn')?.classList.toggle('active', callState.isMuted);
   document.getElementById('callMiniMuteBtn')?.classList.toggle('active', callState.isMuted);
   document.getElementById('callVideoBtn')?.classList.toggle('active', callState.isVideoOff);
+
+  const ccBtn = document.getElementById('callCcBtn');
+  const ccTrBtn = document.getElementById('callCcTranslateBtn');
+  const ccTrLbl = document.getElementById('callCcTranslateLabel');
+  const subBar = document.getElementById('callLiveSubtitleBar');
+  const subOrig = document.getElementById('callLiveSubtitleOriginal');
+  const subTrans = document.getElementById('callLiveSubtitleTranslated');
+  if (ccBtn) ccBtn.classList.toggle('active', Boolean(callState.captionsEnabled));
+  if (ccTrBtn) ccTrBtn.classList.toggle('active', callState.captionTranslateMode && callState.captionTranslateMode !== 'off');
+  if (ccTrLbl) {
+    ccTrLbl.textContent = callState.captionTranslateMode === 'hi'
+      ? '→ Hindi'
+      : callState.captionTranslateMode === 'en'
+        ? '→ English'
+        : 'Translate: Off';
+  }
+  if (subBar) {
+    const showSub = !callUiState.isMinimized && Boolean(callState.captionsEnabled);
+    subBar.style.display = showSub ? 'flex' : 'none';
+    if (subOrig) {
+      subOrig.textContent = callState.liveCaptionOriginal || 'Listening for speech (Live CC)...';
+    }
+    if (subTrans) {
+      subTrans.style.display = callState.captionTranslateMode !== 'off' && callState.liveCaptionTranslated ? 'block' : 'none';
+      subTrans.textContent = callState.liveCaptionTranslated || '';
+    }
+  }
 }
 
 /* ================= APP LIFECYCLE ================= */
@@ -2778,6 +2855,36 @@ window.addEventListener('beforeunload', () => {
         if (action === 'WAKE_WORD_ON') { saveWebSettings(uid, { voiceWakeWordEnabled: true }); return 'Hey Netchat turned on'; }
         return 'Setting updated';
       },
+      onSetAutoPilot: ({ enabled, durationMinutes, status }) => {
+        const uid = currentUser?.uid;
+        if (!uid) return;
+        if (enabled) activateAutoPilot(uid, { status, durationMinutes });
+        else disableAutoPilot(uid);
+        if (appState.activeTab === 'profile') renderActiveTabPane();
+      },
+      getMemorySnippets: () => {
+        const snippets = [];
+        const convById = new Map((appState.conversations || []).map((c) => [c.chatId, c]));
+        for (const [chatId, msgs] of (store?.messagesMap?.entries() || [])) {
+          const conv = convById.get(chatId);
+          const contactName = conv?.name || 'Contact';
+          for (const m of msgs.slice(-18)) {
+            if (!m.text || m.deletedForEveryone || m.type !== 'TEXT') continue;
+            snippets.push({
+              messageId: m.id,
+              chatId,
+              contactName,
+              senderName: m.senderId === currentUser?.uid ? `You (to ${contactName})` : contactName,
+              formattedTime: formatTime(m.createdAt),
+              timestamp: m.createdAt,
+              isUnread: m.senderId !== currentUser?.uid && !(m.readBy || []).includes(currentUser?.uid),
+              text: m.text.slice(0, 260),
+            });
+          }
+        }
+        snippets.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        return snippets.slice(0, 50);
+      },
       onCallControl: (action) => {
         if (!callController || callController.state === 'IDLE') return 'No active call right now';
         if (action === 'MUTE_ON' && !callController.isMuted) { callController.toggleMute(); return 'Microphone muted'; }
@@ -2794,15 +2901,73 @@ window.addEventListener('beforeunload', () => {
     voiceController.refreshPassiveWake();
     updateVoiceOrbState();
 
-    store = new NetchatWebStore(user.uid, (next) => {
-      appState.conversations = next.conversations;
-      appState.activeChatId = next.activeChatId;
-      appState.messages = next.messages;
-      if (appState.activeTab === 'chats') {
-        renderChatList();
+    store = new NetchatWebStore(
+      user.uid,
+      (next) => {
+        appState.conversations = next.conversations;
+        appState.activeChatId = next.activeChatId;
+        appState.messages = next.messages;
+        if (appState.activeTab === 'chats') {
+          renderChatList();
+        }
+        renderActiveChatShell();
+      },
+      async (incomingMsg) => {
+        if (!currentUser || !incomingMsg?.text) return;
+        if (/^✨\s*Auto-Pilot/i.test(incomingMsg.text)) return;
+        const ap = getAutoPilotState(currentUser.uid);
+        if (!ap.enabled) return;
+        const lastAt = autoPilotLastRepliedBySender.get(incomingMsg.senderId) || 0;
+        if (Date.now() - lastAt < AUTO_PILOT_COOLDOWN_MS) return;
+        autoPilotLastRepliedBySender.set(incomingMsg.senderId, Date.now());
+
+        const conv = (appState.conversations || []).find((c) => c.peerUid === incomingMsg.senderId || c.chatId === incomingMsg.chatId);
+        const senderName = conv?.name || incomingMsg.senderEmail?.split('@')[0] || 'Friend';
+        const myName = userDocProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'User';
+
+        try {
+          const token = await currentUser.getIdToken();
+          const bodyStr = JSON.stringify({
+            userName: myName,
+            statusReason: ap.status,
+            incomingSenderName: senderName,
+            incomingMessage: incomingMsg.text.slice(0, 360),
+          });
+          let replyText = '';
+          for (const ep of [
+            'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/auto-pilot',
+            '/api/netchat-media/v1/ai/auto-pilot',
+          ]) {
+            try {
+              const r = await fetch(ep, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: bodyStr,
+              });
+              if (r.ok) {
+                const j = await r.json();
+                if (j?.replyText) { replyText = j.replyText; break; }
+              }
+            } catch {}
+          }
+          if (!replyText) {
+            replyText = `Hi ${senderName}, ${myName} abhi unavailable hain (${ap.status}). Free hote hi jaldi reply karenge!`;
+          }
+          await sendTextMessage({
+            chatId: incomingMsg.chatId,
+            recipientUid: incomingMsg.senderId,
+            text: `✨ Auto-Pilot • ${replyText}`,
+          });
+          appendAutoPilotLog(currentUser.uid, {
+            chatId: incomingMsg.chatId,
+            senderName,
+            incomingPreview: incomingMsg.text.slice(0, 80),
+            replySent: replyText,
+          });
+          showToast(`✨ Auto-Pilot replied to ${senderName}`);
+        } catch {}
       }
-      renderActiveChatShell();
-    });
+    );
     store.start();
   });
 })();

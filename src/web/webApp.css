@@ -2358,3 +2358,60 @@ html[data-nc-font="large"] .nc-msg-bubble { font-size: 16.5px; }
   font-weight: 600;
   white-space: nowrap;
 }
+
+.nc-autopilot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(236, 72, 153, 0.16));
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: var(--nc-purple);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.nc-call-cc-pill {
+  padding: 0 12px;
+  width: auto !important;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+}
+
+.nc-call-subtitle-pill {
+  position: relative;
+  z-index: 6;
+  margin: 0 auto 10px;
+  max-width: min(92%, 520px);
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(139, 92, 246, 0.30);
+  box-shadow: 0 10px 26px rgba(139, 92, 246, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.nc-call-subtitle-orig {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--nc-text);
+}
+
+.nc-call-subtitle-trans {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--nc-purple);
+}
+
+.nc-msg-row.nc-highlight-flash .nc-bubble {
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.55), 0 8px 24px rgba(139, 92, 246, 0.25);
+  transition: box-shadow 0.35s ease;
+}

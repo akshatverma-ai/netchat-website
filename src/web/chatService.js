@@ -444,9 +444,10 @@ export function listenPeerTyping(chatId, peerUid, callback) {
  * Unified real-time chat & contact manager mirroring NetchatRepository.kt.
  */
 export class NetchatWebStore {
-  constructor(uid, onStateChange) {
+  constructor(uid, onStateChange, onNewIncomingMessage = null) {
     this.uid = uid;
     this.onStateChange = onStateChange;
+    this.onNewIncomingMessage = onNewIncomingMessage;
     this.contactsMap = new Map(); // contactUid -> contact
     this.chatsMap = new Map(); // chatId -> chat doc
     this.messagesMap = new Map(); // chatId -> array of messages
@@ -458,6 +459,8 @@ export class NetchatWebStore {
     this.unsubscribers = [];
     this.chatMsgUnsubs = new Map();
     this.profileUnsubs = new Map();
+    this.initialChatSnapshotsDone = new Set();
+    this.seenIncomingMsgIds = new Set();
   }
 
   start() {
@@ -640,6 +643,28 @@ export class NetchatWebStore {
         });
 
         list.sort((a, b) => a.createdAt - b.createdAt);
+        const isFirstSnapshot = !this.initialChatSnapshotsDone.has(chatId);
+        if (isFirstSnapshot) {
+          this.initialChatSnapshotsDone.add(chatId);
+          for (const m of list) this.seenIncomingMsgIds.add(m.id);
+        } else {
+          for (const m of list) {
+            if (!this.seenIncomingMsgIds.has(m.id)) {
+              this.seenIncomingMsgIds.add(m.id);
+              if (
+                m.senderId !== this.uid &&
+                m.recipientId === this.uid &&
+                m.type === 'TEXT' &&
+                !m.deletedForEveryone &&
+                Date.now() - m.createdAt < 120_000
+              ) {
+                try {
+                  this.onNewIncomingMessage?.(m);
+                } catch {}
+              }
+            }
+          }
+        }
         this.messagesMap.set(chatId, list);
         this.emit();
       },

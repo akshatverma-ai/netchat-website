@@ -1,11 +1,11 @@
 {
-  "versionName": "2.4.1",
-  "versionCode": 42,
+  "versionName": "2.5.0",
+  "versionCode": 43,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-06",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23281741,
-  "sha256": "496B895060E7F4FC688F204CE1A0D614E2DBAEE64C758B55B34161794392E65B",
-  "releaseNotes": "• Official Release v2.4.1 (Build 42)\n• Action-First Translate-Before-Send Fix: Contact-directed Hindi/English translation commands in both word orders (including trailing \"Rahul ko good morning message karo Hindi mein\") always translate & send clean messages without ever falling into GENERAL_QA\n• Clean Voice Q&A Brain: Crisp 2-3 sentence Hindi, Hinglish, and English answers with zero parenthetical translations or echoed prompts across Android, Web, and Cloudflare Workers AI",
+  "apkSizeBytes": 23298117,
+  "sha256": "8DECB211E145BAD709AEAC8D082131BE8DC9DBEF66021317EE26095626BBCF22",
+  "releaseNotes": "• Official Release v2.5.0 (Build 43)\n• AI Smart Auto-Pilot (Busy / Class / Driving Mode): Say \"1 ghante ke liye auto-reply laga do ki main class mein hoon\" or configure in Settings to craft contextual Hindi/Hinglish/English auto-replies with 15-min per-sender cooldown, ✨ Auto-Pilot badges & Auto-Pilot Summary\n• AI Chat Memory & Instant Recall (\"Yaad Rakhna\"): Ask \"Rahul ne kal kaunsa address bheja tha?\" or \"Mere unread messages mein koi important kaam hai kya?\" to search chats with 1-tap Jump to Message\n• Live Call Captioning & Real-Time Translation: Toggle CC / Translate (Hindi ↔ English) during active calls for floating Pastel Glass Subtitles",
   "isMandatory": false
 }

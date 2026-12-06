@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.4.1';
-const CURRENT_APP_VERSION_CODE = 42;
+const CURRENT_APP_VERSION_NAME = '2.5.0';
+const CURRENT_APP_VERSION_CODE = 43;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -36,6 +36,12 @@ export const DEFAULT_WEB_SETTINGS = {
   announceIncomingCaller: true,
   voiceCallAnswerEnabled: true,
   voiceAssistantLanguage: 'Auto Bilingual (Hindi + English)',
+
+  // AI Smart Auto-Pilot ("Busy / Class / Driving Mode")
+  autoPilotEnabled: false,
+  autoPilotStatus: 'Main abhi class mein hoon',
+  autoPilotDurationMinutes: 60, // 30 | 60 | 120 | 0 (Until turned off)
+  autoPilotUntilMs: 0,
 };
 
 function storageKey(uid) {
@@ -87,6 +93,63 @@ export function saveWebSettings(uid, partialOrFull) {
     }).catch(() => { });
   }
   return next;
+}
+
+export function getAutoPilotState(uid) {
+  const s = getWebSettings(uid);
+  const untilMs = Number(s.autoPilotUntilMs || 0);
+  if (s.autoPilotEnabled && untilMs > 0 && Date.now() >= untilMs) {
+    saveWebSettings(uid, { autoPilotEnabled: false, autoPilotUntilMs: 0 });
+    return { enabled: false, status: s.autoPilotStatus || 'Busy', durationMinutes: s.autoPilotDurationMinutes || 60, untilMs: 0 };
+  }
+  return {
+    enabled: Boolean(s.autoPilotEnabled),
+    status: s.autoPilotStatus || 'Main abhi class mein hoon',
+    durationMinutes: Number(s.autoPilotDurationMinutes ?? 60),
+    untilMs,
+  };
+}
+
+export function activateAutoPilot(uid, { status, durationMinutes } = {}) {
+  const cur = getWebSettings(uid);
+  const mins = Number.isFinite(Number(durationMinutes)) ? Number(durationMinutes) : Number(cur.autoPilotDurationMinutes ?? 60);
+  const cleanStatus = String(status || cur.autoPilotStatus || 'Main abhi busy hoon').trim().slice(0, 140);
+  const untilMs = mins > 0 ? Date.now() + mins * 60_000 : 0;
+  return saveWebSettings(uid, {
+    autoPilotEnabled: true,
+    autoPilotStatus: cleanStatus,
+    autoPilotDurationMinutes: mins,
+    autoPilotUntilMs: untilMs,
+  });
+}
+
+export function disableAutoPilot(uid) {
+  return saveWebSettings(uid, { autoPilotEnabled: false, autoPilotUntilMs: 0 });
+}
+
+function autoPilotLogsKey(uid) {
+  return `nc_autopilot_logs_v1_${uid || 'guest'}`;
+}
+
+export function getAutoPilotLogs(uid) {
+  try {
+    const raw = localStorage.getItem(autoPilotLogsKey(uid));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendAutoPilotLog(uid, entry) {
+  const list = getAutoPilotLogs(uid);
+  const next = [{ ...entry, timestamp: entry?.timestamp || Date.now() }, ...list].slice(0, 25);
+  localStorage.setItem(autoPilotLogsKey(uid), JSON.stringify(next));
+  return next;
+}
+
+export function clearAutoPilotLogs(uid) {
+  localStorage.removeItem(autoPilotLogsKey(uid));
 }
 
 export function resetWebSettings(uid) {

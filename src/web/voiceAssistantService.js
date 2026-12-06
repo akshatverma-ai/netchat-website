@@ -585,6 +585,7 @@ export class WebVoiceAssistantController {
     this.isFollowUpListening = false;
     this.currentCallState = 'NONE';
     this.conversationHistory = [];
+    this.memoryAction = null;
   }
 
   emit() {
@@ -595,6 +596,7 @@ export class WebVoiceAssistantController {
       actionTitle: this.actionTitle,
       actionSubtitle: this.actionSubtitle,
       candidates: this.pendingCandidates,
+      memoryAction: this.memoryAction,
     });
   }
 
@@ -657,6 +659,7 @@ export class WebVoiceAssistantController {
     clearTimeout(this.wakeRestartTimer);
     this.pendingDisambigCmd = null;
     this.pendingCandidates = [];
+    this.memoryAction = null;
     this.isVisible = true;
     this.mode = 'COMMAND';
     this.transcript = '';
@@ -679,6 +682,7 @@ export class WebVoiceAssistantController {
     this.isVisible = false;
     this.pendingDisambigCmd = null;
     this.pendingCandidates = [];
+    this.memoryAction = null;
     this.emit();
     setTimeout(() => this.refreshPassiveWake(), 600);
   }
@@ -1080,7 +1084,10 @@ export class WebVoiceAssistantController {
 
     const targetLang = extractTranslationLanguage(primaryTranscript);
     const needsTranslation = Boolean(targetLang);
-    if (!needsTranslation && bestCmd.type !== 'UNKNOWN') {
+    const isMemoryQuery = /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad\s+(?:hai|dilao)|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(primaryTranscript) ||
+      /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(primaryTranscript);
+    const isAutoPilotVoice = /\b(?:auto\s*-?\s*pilot|auto\s*-?\s*reply|busy\s+mode|class\s+mode|driving\s+mode)\b/i.test(primaryTranscript);
+    if (!needsTranslation && !isMemoryQuery && !isAutoPilotVoice && bestCmd.type !== 'UNKNOWN') {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
@@ -1153,12 +1160,17 @@ export class WebVoiceAssistantController {
           text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
         }));
 
+    const wantMemSnippets = /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(transcript) ||
+        /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(transcript);
+      const memorySnippets = wantMemSnippets ? (this.cb.getMemorySnippets?.(transcript) || []) : [];
+
       const payloadObj = {
         transcript,
         contacts,
         currentOpenChat,
         activeCallState: this.currentCallState || 'NONE',
         recentMessages,
+        memorySnippets,
         conversationHistory: this.conversationHistory.slice(-6),
         preferredLanguage,
       };
@@ -1406,6 +1418,46 @@ export class WebVoiceAssistantController {
 
     if (intent === 'READ_UNREAD') {
       this.executeParsedWebCommand(rawTranscript, { type: 'READ_UNREAD' }, convs);
+      return;
+    }
+
+    if (intent === 'SET_AUTO_PILOT') {
+      const enabled = result.autoPilotEnabled !== false;
+      const mins = Number(result.durationMinutes ?? 60);
+      const status = result.statusReason || 'Main abhi busy hoon';
+      const spoken = result.spokenReply || (enabled ? 'AI Auto-Pilot on kar diya hai.' : 'AI Auto-Pilot band kar diya hai.');
+      this.cb.onSetAutoPilot?.({ enabled, durationMinutes: mins, status });
+      this.mode = 'EXECUTING';
+      this.memoryAction = null;
+      this.actionTitle = enabled ? 'AI Auto-Pilot Active' : 'AI Auto-Pilot Off';
+      this.actionSubtitle = spoken;
+      this.emit();
+      this.speak(spoken);
+      this.mode = 'IDLE';
+      this.scheduleHide(3200);
+      return;
+    }
+
+    if (intent === 'CHAT_MEMORY_RECALL') {
+      const answer = result.spokenReply || 'Mujhe koi matching message nahi mila.';
+      const target = this.resolveWebContactFromAi(result, convs, openConv);
+      const chatId = result.matchedChatId || target?.chatId || null;
+      const messageId = result.matchedMessageId || null;
+      this.memoryAction = chatId
+        ? {
+            chatId,
+            messageId,
+            contactName: target?.name || result.targetContactName || 'Chat',
+            snippet: result.matchedSnippet || '',
+          }
+        : null;
+      this.mode = 'EXECUTING';
+      this.actionTitle = 'AI Chat Memory';
+      this.actionSubtitle = answer;
+      this.emit();
+      this.speak(answer);
+      this.mode = 'IDLE';
+      this.scheduleHide(this.memoryAction ? 9500 : 5000);
       return;
     }
 

@@ -152,6 +152,15 @@ export class WebRtcCallController {
     this.durationTimer = null;
     this.ringTimeout = null;
     this.tonePlayer = new WebTonePlayer();
+
+    // Live Call Captioning & Real-Time Translation
+    this.captionsEnabled = false;
+    this.captionTranslateMode = 'off'; // 'off' | 'hi' | 'en'
+    this.liveCaptionOriginal = '';
+    this.liveCaptionTranslated = '';
+    this.captionRecognition = null;
+    this.captionTranslateTimer = null;
+    this.lastTranslatedSource = '';
   }
 
   attachMediaElements({ localVideoEl, remoteVideoEl, remoteAudioEl }) {
@@ -800,8 +809,136 @@ export class WebRtcCallController {
     if (this.remoteAudioEl) this.remoteAudioEl.srcObject = null;
   }
 
+  toggleLiveCaptions() {
+    this.captionsEnabled = !this.captionsEnabled;
+    if (this.captionsEnabled) {
+      this.startLiveCaptions();
+    } else {
+      this.stopLiveCaptions();
+    }
+    this.emit();
+  }
+
+  cycleCaptionTranslateMode() {
+    const order = ['off', 'hi', 'en'];
+    const idx = order.indexOf(this.captionTranslateMode);
+    this.captionTranslateMode = order[(idx + 1) % order.length];
+    if (this.captionTranslateMode !== 'off' && !this.captionsEnabled) {
+      this.captionsEnabled = true;
+      this.startLiveCaptions();
+    } else if (this.captionTranslateMode === 'off') {
+      this.liveCaptionTranslated = '';
+    } else if (this.liveCaptionOriginal) {
+      this.translateCaptionLine(this.liveCaptionOriginal);
+    }
+    this.emit();
+  }
+
+  startLiveCaptions() {
+    const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+    if (!SR) {
+      this.captionsEnabled = false;
+      this.emit('Live captions unavailable on this browser');
+      return;
+    }
+    if (this.captionRecognition) return;
+    const spawn = () => {
+      if (!this.captionsEnabled || this.state === 'IDLE') return;
+      try {
+        const rec = new SR();
+        const langSetting = getWebSettings(this.uid).voiceAssistantLanguage || '';
+        rec.lang = langSetting.includes('hi-IN') ? 'hi-IN' : 'en-IN';
+        rec.continuous = true;
+        rec.interimResults = true;
+        this.captionRecognition = rec;
+
+        rec.onresult = (event) => {
+          const lastRes = event.results[event.results.length - 1];
+          const text = (lastRes?.[0]?.transcript || '').trim();
+          if (!text) return;
+          this.liveCaptionOriginal = text;
+          this.emit();
+          if (this.captionTranslateMode !== 'off') {
+            clearTimeout(this.captionTranslateTimer);
+            const delay = lastRes.isFinal ? 60 : 520;
+            this.captionTranslateTimer = setTimeout(() => {
+              this.translateCaptionLine(text);
+            }, delay);
+          }
+        };
+        rec.onerror = (ev) => {
+          if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+            this.captionsEnabled = false;
+            this.captionRecognition = null;
+            this.emit('Microphone permission denied for live captions');
+          }
+        };
+        rec.onend = () => {
+          this.captionRecognition = null;
+          if (this.captionsEnabled && this.state !== 'IDLE') {
+            setTimeout(spawn, 280);
+          }
+        };
+        rec.start();
+      } catch {
+        this.captionRecognition = null;
+      }
+    };
+    spawn();
+  }
+
+  stopLiveCaptions() {
+    clearTimeout(this.captionTranslateTimer);
+    this.captionTranslateTimer = null;
+    if (this.captionRecognition) {
+      try {
+        this.captionRecognition.onresult = null;
+        this.captionRecognition.onerror = null;
+        this.captionRecognition.onend = null;
+        this.captionRecognition.abort();
+      } catch {}
+      this.captionRecognition = null;
+    }
+    this.liveCaptionOriginal = '';
+    this.liveCaptionTranslated = '';
+  }
+
+  async translateCaptionLine(text) {
+    const clean = String(text || '').trim();
+    if (!clean || this.captionTranslateMode === 'off' || clean === this.lastTranslatedSource) return;
+    this.lastTranslatedSource = clean;
+    try {
+      const token = await auth.currentUser?.getIdToken?.();
+      if (!token) return;
+      const body = JSON.stringify({ text: clean, targetLanguage: this.captionTranslateMode });
+      const endpoints = [
+        'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/translate',
+        '/api/netchat-media/v1/ai/translate',
+      ];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body,
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data?.translatedText && this.captionsEnabled && this.liveCaptionOriginal === clean) {
+            this.liveCaptionTranslated = data.translatedText;
+            this.emit();
+          }
+          return;
+        } catch {}
+      }
+    } catch {}
+  }
+
   cleanup(notice = null) {
     this.cancelRingingTimeout();
+    this.stopLiveCaptions();
+    this.captionsEnabled = false;
+    this.captionTranslateMode = 'off';
     this.tonePlayer.stop();
     if (this.durationTimer) {
       clearInterval(this.durationTimer);
@@ -837,6 +974,10 @@ export class WebRtcCallController {
       filterId: this.filterId,
       durationSec: this.callDurationSec,
       hasRemoteVideo: Boolean(this.remoteStream?.getVideoTracks().length),
+      captionsEnabled: this.captionsEnabled,
+      captionTranslateMode: this.captionTranslateMode,
+      liveCaptionOriginal: this.liveCaptionOriginal,
+      liveCaptionTranslated: this.liveCaptionTranslated,
       notice,
     });
   }
