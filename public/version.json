@@ -1,11 +1,11 @@
 {
-  "versionName": "2.6.0",
-  "versionCode": 45,
+  "versionName": "2.6.1",
+  "versionCode": 46,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-07",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
   "apkSizeBytes": 23299958,
-  "sha256": "1B5549815D9B48EB256B90D37E62EBBECD001E12FBA8C34BFB3EFBBBCEE5EDFB",
-  "releaseNotes": "• Official Release v2.6.0 (Build 45)\n• True Agentic AI Brain (Hey Netchat): Removed brittle regex traps so every question, command, and nuanced Hinglish/Hindi/English phrasing routes cleanly through our 60-day IST Calendar & Complete App Knowledge Map LLM\n• Deep Navigation & All Settings by Voice: Open Profile/DP, Privacy & Security, Archived Chats, Starred/Favorites, or toggle Dark Mode, Blue Ticks, Last Seen, Wake Word, Auto-Pilot, and Chat Smart Bar naturally\n• Urgent Call Fast-Path: Live call pick-up, cut, mute, and speaker controls execute instantaneously",
+  "sha256": "2DECB6ADEA9E03A178B2C20BDE967D01E3B1D76FC3C42639A2133EAD305818C2",
+  "releaseNotes": "• Official Release v2.6.1 (Build 46)\n• Clean Command Wrapper Stripping: \"Rahul ko ye bolo kya kar rahe ho\" and \"Akshu ko English mein daal ke bhejo ki...\" now strip all carrier phrases and translation instructions so recipients receive only the exact clean message\n• Upgraded AI Brain & Factual Q&A Grounding: Prioritized Gemini 2.5/2.0 Flash -> Groq 70B -> Cloudflare Llama 3.3 70B at temperature=0.1 with 60-day IST Calendar and strict factual reasoning (no lightweight 8B Q&A downgrade)",
   "isMandatory": false
 }

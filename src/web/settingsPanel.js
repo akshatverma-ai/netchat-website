@@ -238,7 +238,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 6. APP UPDATES & HELP -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.6.0 • Tap to check latest APK &amp; release', 'Check')}
+            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.6.1 • Tap to check latest APK &amp; release', 'Check')}
             <div class="nc-settings-row" style="cursor:default;">
               <div style="flex:1;">
                 <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
