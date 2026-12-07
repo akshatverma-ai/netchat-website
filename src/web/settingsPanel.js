@@ -72,17 +72,223 @@ export function renderFullSettingsTab(host, ctx) {
   const displayName = userDocProfile?.displayName || currentUser?.displayName || fallbackName;
   const handle = userDocProfile?.handle || (email ? `@${email.split('@')[0]}` : '@node');
   const statusMsg = userDocProfile?.statusMessage || 'Offline mesh ready';
-  const photoUrl = userDocProfile?.photoURL || currentUser?.photoURL || '';
+  const hasExplicitPhoto = userDocProfile && Object.prototype.hasOwnProperty.call(userDocProfile, 'photoURL');
+  let currentPhotoUrl = userDocProfile?.useInitialsAvatar
+    ? ''
+    : (hasExplicitPhoto ? (userDocProfile.photoURL || '') : (currentUser?.photoURL || ''));
   const fingerprint = userDocProfile?.identityFingerprint || `fp_${uid.slice(0, 16)}`;
 
   const storageStats = estimateWebStorageBytes(resolvedMediaUrls);
   const storageSizeText = formatFileSize(storageStats.totalBytes) || '0.1 MB';
 
+  const CATEGORY_TITLES = {
+    hub: 'Settings & Profile',
+    account_privacy: 'Account & Privacy',
+    chats_appearance: 'Chats & Appearance',
+    auto_pilot: 'AI Auto-Pilot',
+    voice_ai: 'Hey Netchat Voice AI',
+    notifications_sounds: 'Notifications & Sounds',
+    updates_about: 'Updates & About',
+  };
+  let activeCategory = ctx.initialCategory || 'hub';
+
   const renderMainSettings = () => {
     settings = getWebSettings(uid);
-    const avatarHtml = photoUrl
-      ? `<img src="${esc(photoUrl)}" alt="${esc(displayName)}">`
+    const avatarHtml = currentPhotoUrl
+      ? `<img src="${esc(currentPhotoUrl)}" alt="${esc(displayName)}">`
       : esc((displayName[0] || 'N').toUpperCase());
+
+    const ap = getAutoPilotState(uid);
+    const logs = getAutoPilotLogs(uid);
+    const remLabel = ap.enabled
+      ? (ap.untilMs > 0
+        ? `Active • ${(() => {
+            const m = Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000));
+            return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
+          })()}`
+        : 'Active • Until turned off')
+      : 'Off • Say "1 ghante ke liye auto-reply laga do"';
+    const durLabel =
+      ap.durationMinutes === 30 ? '30 mins'
+        : ap.durationMinutes === 120 ? '2 hours'
+          : ap.durationMinutes === 240 ? '4 hours'
+            : ap.durationMinutes === 0 ? 'Until turned off'
+              : '1 hour';
+
+    let bodyHtml = '';
+    if (activeCategory === 'hub') {
+      bodyHtml = `
+        <!-- 1. PROFILE HEADER & EDITING -->
+        <div id="profileHeaderCard" class="nc-glass-card nc-settings-profile-card">
+          <div class="nc-profile-avatar-wrap" id="avatarUploadTrigger" style="width:62px;height:62px;margin:0;flex-shrink:0;cursor:pointer;" title="Change Profile Photo">
+            <div class="nc-profile-avatar" style="width:62px;height:62px;font-size:22px;">${avatarHtml}</div>
+            <div class="nc-profile-cam-badge" style="width:22px;height:22px;">
+              <svg width="11" height="11" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z"/>
+              </svg>
+            </div>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:16.5px;font-weight:700;color:var(--nc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(displayName)}</div>
+            <div style="font-size:12.5px;color:var(--nc-purple);font-weight:600;">${esc(handle)}</div>
+            <div style="font-size:12px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(statusMsg)}</div>
+            <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+              <button type="button" id="changeAvatarBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;">${currentPhotoUrl ? 'Change Photo' : 'Add Photo'}</button>
+              ${currentPhotoUrl ? '<button type="button" id="removeAvatarBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;color:var(--nc-error);">Remove Photo</button>' : ''}
+            </div>
+          </div>
+          <button type="button" id="editProfileInlineBtn" class="nc-header-icon-btn" style="color:var(--nc-purple);" title="Edit Name &amp; About">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+              <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
+        </div>
+
+        <input type="file" id="avatarPickerInput" accept="image/*" style="display:none;" />
+
+        <!-- Identity Quick Card -->
+        <div class="nc-glass-card" style="padding:12px 14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="nc-field-label">VERIFIED GMAIL</div>
+              <div style="font-size:12.5px;font-weight:600;color:var(--nc-text);">${esc(email || 'Not linked')}</div>
+            </div>
+            ${currentUser?.emailVerified ? '<span class="nc-verified-pill">✓ Verified</span>' : ''}
+          </div>
+          <div class="nc-field-divider" style="margin:8px 0;"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;flex:1;">
+              <div class="nc-field-label">NODE / USER ID</div>
+              <div style="font-family:var(--nc-mono);font-size:11px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(uid)}</div>
+            </div>
+            <button type="button" id="copyUidBtn" class="nc-btn-secondary" style="height:28px;padding:0 10px;font-size:11.5px;">Copy</button>
+          </div>
+        </div>
+
+        <!-- WHATSAPP-STYLE 6 CATEGORY HUB -->
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">CATEGORIES</div>
+          ${renderNavRow('cat_account_privacy', 'Account &amp; Privacy', 'Last seen, profile photo, app lock, blocked contacts', '›')}
+          ${renderNavRow('cat_chats_appearance', 'Chats &amp; Appearance', `${esc(settings.theme)}, ${esc(settings.fontSize)} text, smart bar`, '›')}
+          ${renderNavRow('cat_auto_pilot', 'AI Auto-Pilot', ap.enabled ? remLabel : (logs.length ? `${logs.length} summary card(s) in briefing` : 'Smart busy replies &amp; return briefing'), ap.enabled ? 'ON' : '›')}
+          ${renderNavRow('cat_voice_ai', 'Hey Netchat Voice AI', settings.voiceWakeWordEnabled ? `Hands-free active • ${esc(settings.voiceAssistantLanguage)}` : 'Voice commands, caller announce &amp; call pick-up', '›')}
+          ${renderNavRow('cat_notifications_sounds', 'Notifications &amp; Sounds', 'Tones, alerts, call ringtone, storage &amp; auto-download', '›')}
+          ${renderNavRow('cat_updates_about', 'Updates &amp; About', 'Installed v2.7.0 • Check latest APK &amp; fingerprint', '›')}
+        </div>
+
+        <button type="button" id="profileLogoutBtn" class="nc-btn-logout">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span>Log Out</span>
+        </button>
+      `;
+    } else if (activeCategory === 'account_privacy') {
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">ACCOUNT &amp; PRIVACY</div>
+          ${renderSelectRow('lastSeenSelect', 'Last Seen &amp; Online', 'Controls broadcast of online status', ['Everyone', 'My Contacts', 'Nobody'], settings.lastSeenVisibility)}
+          ${renderSelectRow('photoVisSelect', 'Profile Photo Visibility', 'Who can see your avatar', ['Everyone', 'My Contacts', 'Nobody'], settings.profilePhotoVisibility)}
+          ${renderToggleRow('readReceiptsToggle', 'Read Receipts (Blue Ticks)', 'Send read confirmations in 1-to-1 chats', settings.readReceipts)}
+          ${renderNavRow('blockedContactsBtn', 'Blocked Contacts', 'View &amp; unblock restricted contacts', `${store?.blockedUids?.size || 0} blocked`)}
+          ${renderNavRow('appLockBtn', 'App Lock (PIN)', settings.appLockPin ? 'Enabled • 4-digit PIN required on open' : 'Tap to set a 4-digit unlock PIN', settings.appLockPin ? 'ON' : 'OFF')}
+        </div>
+      `;
+    } else if (activeCategory === 'chats_appearance') {
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">CHATS &amp; APPEARANCE</div>
+          ${renderSelectRow('themeSelect', 'Theme &amp; Wallpaper', 'Live background &amp; glass palette', ['Pastel Glass', 'Soft Lavender', 'Mint Breeze', 'Dark Glass'], settings.theme)}
+          ${renderSelectRow('fontSizeSelect', 'Chat Font Size', 'Scales message bubble text size', ['Small', 'Medium', 'Large'], settings.fontSize)}
+          ${renderToggleRow('enterSendsToggle', 'Enter Key Sends Message', 'Press Enter to send (Shift+Enter newline)', settings.enterKeySends)}
+          ${renderToggleRow('mediaVisToggle', 'Media Visibility', 'Show received media previews in gallery', settings.mediaVisibility)}
+          ${renderToggleRow('chatSmartBarToggle', 'Chat Smart Bar', 'Quick AI translation &amp; smart actions inside chats', settings.chatSmartBarEnabled)}
+          ${renderNavRow('exportChatsBtn', 'Export Chat History', 'Download all conversations as JSON or TXT', 'Export')}
+          ${renderNavRow('clearChatsBtn', 'Clear All Chats', 'Hide all chat messages locally without deleting account', 'Clear', true)}
+        </div>
+      `;
+    } else if (activeCategory === 'auto_pilot') {
+      const logsHtml = logs.length === 0
+        ? '<div style="font-size:12px;color:var(--nc-text-muted);padding:4px 0;">No auto-replies sent yet.</div>'
+        : logs.slice(0, 6).map((l) => `
+          <div style="font-size:12px;padding:8px 10px;border-radius:10px;background:rgba(139,92,246,0.06);margin-top:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-weight:700;color:var(--nc-text);">✨ ${esc(l.senderName || 'Peer')}</span>
+              <span style="font-size:10.5px;color:var(--nc-text-dim);">${esc(l.formattedTime || '')} • ${esc(l.priority || 'MEDIUM')}</span>
+            </div>
+            ${l.summaryTask ? `<div style="color:var(--nc-text);font-weight:600;margin-top:2px;">${esc(l.summaryTask)}</div>` : ''}
+            <div style="color:var(--nc-purple);margin-top:2px;">Replied: "${esc(l.replySent || '')}"</div>
+          </div>
+        `).join('');
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">AI SMART AUTO-PILOT (HUMAN-LIKE MULTI-TURN)</div>
+          ${renderToggleRow('autoPilotToggle', 'AI Smart Auto-Pilot', remLabel, ap.enabled)}
+          <div style="padding:8px 16px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(15,23,42,0.05);">
+            <label style="font-size:12px;font-weight:600;color:var(--nc-text-dim);">Your Current Status (used by AI for contextual replies)</label>
+            <div style="display:flex;gap:8px;">
+              <input id="autoPilotStatusInput" type="text" class="nc-input" value="${esc(ap.status)}" placeholder="e.g. Main class mein hoon" style="height:36px;font-size:13px;flex:1;">
+              <button type="button" id="autoPilotSaveStatusBtn" class="nc-btn-secondary" style="height:36px;padding:0 12px;font-size:12px;">Save</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${['Main class mein hoon', 'Driving right now', 'In a meeting', 'Busy, will reply soon'].map((p) => `<button type="button" class="nc-voice-chip ap-preset-chip" data-ap-preset="${esc(p)}" style="font-size:11px;padding:4px 10px;">${esc(p)}</button>`).join('')}
+            </div>
+          </div>
+          ${renderSelectRow('autoPilotDurationSelect', 'Auto-Pilot Duration', 'Conversational follow-ups with thread context', ['30 mins', '1 hour', '2 hours', '4 hours', 'Until turned off'], durLabel)}
+          ${ctx.onOpenAutoPilotBriefing ? renderNavRow('viewApBriefingBtn', 'Open Return Briefing Sheet', logs.length ? `Review ${logs.length} summarized chat(s) with Reply & Call` : 'No unhandled items yet', 'Open') : ''}
+          <div style="padding:10px 16px 12px;border-top:1px solid rgba(15,23,42,0.05);">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:12.5px;font-weight:700;color:var(--nc-text);">Auto-Pilot Summary (${logs.length})</span>
+              ${logs.length > 0 ? '<button type="button" id="clearAutoPilotLogsBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;">Clear</button>' : ''}
+            </div>
+            ${logsHtml}
+          </div>
+        </div>
+      `;
+    } else if (activeCategory === 'voice_ai') {
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">HEY NETCHAT VOICE AI</div>
+          ${renderToggleRow('voiceWakeToggle', 'Hands-Free Wake Word ("Hey Netchat")', 'Active while Netchat is open — pauses when media plays', settings.voiceWakeWordEnabled)}
+          ${renderToggleRow('announceCallerToggle', 'Announce Incoming Caller Name', 'Speak caller\'s name out loud when a Netchat call rings', settings.announceIncomingCaller)}
+          ${renderToggleRow('voiceCallAnswerToggle', 'Voice Call Pick-Up &amp; Cut', 'Say "Pick up" / "Call uthao" or "Cut karo" while ringing', settings.voiceCallAnswerEnabled)}
+          ${renderSelectRow('voiceLangSelect', 'Assistant Language', 'Hindi, Hinglish &amp; English recognition language', ['Auto Bilingual (Hindi + English)', 'Hindi (hi-IN)', 'English (en-IN)'], settings.voiceAssistantLanguage)}
+        </div>
+      `;
+    } else if (activeCategory === 'notifications_sounds') {
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">NOTIFICATIONS &amp; CALLS</div>
+          ${renderToggleRow('convTonesToggle', 'Conversation Tones', 'Play subtle chime on send and receive', settings.conversationTones)}
+          ${renderToggleRow('msgNotifToggle', 'Message Notifications', 'Desktop &amp; browser alerts for new messages', settings.messageNotifications)}
+          ${renderSelectRow('vibrateSelect', 'Vibrate Pattern', 'Notification haptic preference', ['Default', 'Off', 'Short', 'Long'], settings.vibrate)}
+          ${renderToggleRow('headsUpToggle', 'High-Priority Heads-Up Popup', 'Pop banner above active view', settings.headsUpPopup)}
+          ${renderToggleRow('callRingtoneToggle', 'Call Ringtone &amp; Vibration', 'Ring on incoming voice/video calls', settings.callRingtone)}
+          ${renderToggleRow('lowDataCallsToggle', 'Low Data Usage for Calls', 'Caps WebRTC audio/video bitrate (250 kbps)', settings.lowDataCalls)}
+          ${renderNavRow('testPushBtn', 'Notification Troubleshooter', 'Send an instant test alert &amp; check browser permission', 'Test Now')}
+        </div>
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">STORAGE, DATA &amp; NETWORK</div>
+          ${renderNavRow('clearCacheBtn', 'Storage Usage Manager', `Media URLs &amp; local cache (~${storageSizeText})`, 'Clear Cache')}
+          ${renderNavRow('autoDlMobileBtn', 'When Using Mobile Data', summarizeAutoDl(settings.autoDownloadMobile), 'Configure')}
+          ${renderNavRow('autoDlWifiBtn', 'When Connected on Wi-Fi', summarizeAutoDl(settings.autoDownloadWifi), 'Configure')}
+          ${renderNavRow('outboxShortcutBtn', 'Offline Outbox &amp; Mesh Status', `Connected via Cloud • ${appState.isBridgeActive ? 'Bridge Active' : 'Direct Mesh Ready'}`, 'Open')}
+        </div>
+      `;
+    } else if (activeCategory === 'updates_about') {
+      bodyHtml = `
+        <div class="nc-glass-card nc-settings-group">
+          <div class="nc-settings-sec-title">UPDATES &amp; ABOUT</div>
+          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.7.0 • Tap to check latest APK &amp; release', 'Check')}
+          <div class="nc-settings-row" style="cursor:default;">
+            <div style="flex:1;">
+              <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
+              <div class="nc-settings-row-sub" style="font-family:var(--nc-mono);font-size:11px;word-break:break-all;">${esc(fingerprint)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
 
     host.innerHTML = `
       <div class="nc-screen-stack">
@@ -93,166 +299,13 @@ export function renderFullSettingsTab(host, ctx) {
                 <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
               </svg>
             </button>
-            <h2>Settings &amp; Profile</h2>
+            <h2>${esc(CATEGORY_TITLES[activeCategory] || 'Settings & Profile')}</h2>
           </div>
-          <span class="nc-verified-pill">v2.5.1</span>
+          <span class="nc-verified-pill">v2.7.0</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
-          <!-- 1. PROFILE HEADER & EDITING -->
-          <div id="profileHeaderCard" class="nc-glass-card nc-settings-profile-card">
-            <div class="nc-profile-avatar-wrap" id="avatarUploadTrigger" style="width:62px;height:62px;margin:0;flex-shrink:0;" title="Change Profile Photo">
-              <div class="nc-profile-avatar" style="width:62px;height:62px;font-size:22px;">${avatarHtml}</div>
-              <div class="nc-profile-cam-badge" style="width:22px;height:22px;">
-                <svg width="11" height="11" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z"/>
-                </svg>
-              </div>
-            </div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:16.5px;font-weight:700;color:var(--nc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(displayName)}</div>
-              <div style="font-size:12.5px;color:var(--nc-purple);font-weight:600;">${esc(handle)}</div>
-              <div style="font-size:12px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(statusMsg)}</div>
-            </div>
-            <button type="button" id="editProfileInlineBtn" class="nc-header-icon-btn" style="color:var(--nc-purple);" title="Edit Name &amp; About">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-                <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-              </svg>
-            </button>
-          </div>
-
-          <input type="file" id="avatarPickerInput" accept="image/*" style="display:none;" />
-
-          <!-- Identity Quick Card (Verified Gmail + Copyable UID) -->
-          <div class="nc-glass-card" style="padding:12px 14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div>
-                <div class="nc-field-label">VERIFIED GMAIL</div>
-                <div style="font-size:12.5px;font-weight:600;color:var(--nc-text);">${esc(email || 'Not linked')}</div>
-              </div>
-              ${currentUser?.emailVerified ? '<span class="nc-verified-pill">✓ Verified</span>' : ''}
-            </div>
-            <div class="nc-field-divider" style="margin:8px 0;"></div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <div style="min-width:0;flex:1;">
-                <div class="nc-field-label">NODE / USER ID</div>
-                <div style="font-family:var(--nc-mono);font-size:11px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(uid)}</div>
-              </div>
-              <button type="button" id="copyUidBtn" class="nc-btn-secondary" style="height:28px;padding:0 10px;font-size:11.5px;">Copy</button>
-            </div>
-          </div>
-
-          <!-- 2. ACCOUNT & PRIVACY -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">ACCOUNT &amp; PRIVACY</div>
-            ${renderSelectRow('lastSeenSelect', 'Last Seen &amp; Online', 'Controls broadcast of online status', ['Everyone', 'My Contacts', 'Nobody'], settings.lastSeenVisibility)}
-            ${renderSelectRow('photoVisSelect', 'Profile Photo Visibility', 'Who can see your avatar', ['Everyone', 'My Contacts', 'Nobody'], settings.profilePhotoVisibility)}
-            ${renderToggleRow('readReceiptsToggle', 'Read Receipts (Blue Ticks)', 'Send read confirmations in 1-to-1 chats', settings.readReceipts)}
-            ${renderNavRow('blockedContactsBtn', 'Blocked Contacts', 'View &amp; unblock restricted contacts', `${store?.blockedUids?.size || 0} blocked`)}
-            ${renderNavRow('appLockBtn', 'App Lock (PIN)', settings.appLockPin ? 'Enabled • 4-digit PIN required on open' : 'Tap to set a 4-digit unlock PIN', settings.appLockPin ? 'ON' : 'OFF')}
-          </div>
-
-          <!-- 3. CHATS SETTINGS -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">CHATS &amp; APPEARANCE</div>
-            ${renderSelectRow('themeSelect', 'Theme &amp; Wallpaper', 'Live background &amp; glass palette', ['Pastel Glass', 'Soft Lavender', 'Mint Breeze', 'Dark Glass'], settings.theme)}
-            ${renderSelectRow('fontSizeSelect', 'Chat Font Size', 'Scales message bubble text size', ['Small', 'Medium', 'Large'], settings.fontSize)}
-            ${renderToggleRow('enterSendsToggle', 'Enter Key Sends Message', 'Press Enter to send (Shift+Enter newline)', settings.enterKeySends)}
-            ${renderToggleRow('mediaVisToggle', 'Media Visibility', 'Show received media previews in gallery', settings.mediaVisibility)}
-            ${renderNavRow('exportChatsBtn', 'Export Chat History', 'Download all conversations as JSON or TXT', 'Export')}
-            ${renderNavRow('clearChatsBtn', 'Clear All Chats', 'Hide all chat messages locally without deleting account', 'Clear', true)}
-          </div>
-
-          <!-- 4. NOTIFICATIONS & CALLS -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">NOTIFICATIONS &amp; CALLS</div>
-            ${renderToggleRow('convTonesToggle', 'Conversation Tones', 'Play subtle chime on send and receive', settings.conversationTones)}
-            ${renderToggleRow('msgNotifToggle', 'Message Notifications', 'Desktop &amp; browser alerts for new messages', settings.messageNotifications)}
-            ${renderSelectRow('vibrateSelect', 'Vibrate Pattern', 'Notification haptic preference', ['Default', 'Off', 'Short', 'Long'], settings.vibrate)}
-            ${renderToggleRow('headsUpToggle', 'High-Priority Heads-Up Popup', 'Pop banner above active view', settings.headsUpPopup)}
-            ${renderToggleRow('callRingtoneToggle', 'Call Ringtone &amp; Vibration', 'Ring on incoming voice/video calls', settings.callRingtone)}
-            ${renderToggleRow('lowDataCallsToggle', 'Low Data Usage for Calls', 'Caps WebRTC audio/video bitrate (250 kbps)', settings.lowDataCalls)}
-            ${renderNavRow('testPushBtn', 'Notification Troubleshooter', 'Send an instant test alert &amp; check browser permission', 'Test Now')}
-          </div>
-
-          <!-- 4B. HEY NETCHAT VOICE ASSISTANT -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">HEY NETCHAT VOICE ASSISTANT</div>
-            ${renderToggleRow('voiceWakeToggle', 'Hands-Free Wake Word ("Hey Netchat")', 'Always-ready hands-free listening — no button needed', settings.voiceWakeWordEnabled)}
-            ${renderToggleRow('announceCallerToggle', 'Announce Incoming Caller Name', 'Speak caller\'s name out loud when a Netchat call rings', settings.announceIncomingCaller)}
-            ${renderToggleRow('voiceCallAnswerToggle', 'Voice Call Pick-Up &amp; Cut', 'Say "Pick up" / "Call uthao" or "Cut karo" while ringing', settings.voiceCallAnswerEnabled)}
-            ${renderSelectRow('voiceLangSelect', 'Assistant Language', 'Hindi, Hinglish &amp; English recognition language', ['Auto Bilingual (Hindi + English)', 'Hindi (hi-IN)', 'English (en-IN)'], settings.voiceAssistantLanguage)}
-          </div>
-
-          <!-- 4C. AI SMART AUTO-PILOT ("BUSY / CLASS / DRIVING MODE") -->
-          ${(() => {
-        const ap = getAutoPilotState(uid);
-        const logs = getAutoPilotLogs(uid);
-        const remLabel = ap.enabled
-          ? (ap.untilMs > 0 ? `Active • ~${Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000))} min left` : 'Active • Until turned off')
-          : 'Off • Say "1 ghante ke liye auto-reply laga do ki main class mein hoon"';
-        const durLabel = ap.durationMinutes === 30 ? '30 mins' : ap.durationMinutes === 120 ? '2 hours' : ap.durationMinutes === 0 ? 'Until turned off' : '1 hour';
-        const logsHtml = logs.length === 0
-          ? '<div style="font-size:12px;color:var(--nc-text-muted);padding:4px 0;">No auto-replies sent yet.</div>'
-          : logs.slice(0, 5).map((l) => `
-                  <div style="font-size:12px;padding:6px 8px;border-radius:10px;background:rgba(139,92,246,0.06);margin-top:6px;">
-                    <div style="font-weight:700;color:var(--nc-text);">✨ Auto-Pilot → ${esc(l.senderName || 'Peer')}</div>
-                    <div style="color:var(--nc-purple);margin-top:2px;">"${esc(l.replySent || '')}"</div>
-                  </div>
-                `).join('');
-        return `
-              <div class="nc-glass-card nc-settings-group">
-                <div class="nc-settings-sec-title">AI SMART AUTO-PILOT (BUSY / CLASS / DRIVING)</div>
-                ${renderToggleRow('autoPilotToggle', 'AI Smart Auto-Pilot', remLabel, ap.enabled)}
-                <div style="padding:8px 16px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(15,23,42,0.05);">
-                  <label style="font-size:12px;font-weight:600;color:var(--nc-text-dim);">Your Current Status (used by AI for contextual replies)</label>
-                  <div style="display:flex;gap:8px;">
-                    <input id="autoPilotStatusInput" type="text" class="nc-input" value="${esc(ap.status)}" placeholder="e.g. Main class mein hoon" style="height:36px;font-size:13px;flex:1;">
-                    <button type="button" id="autoPilotSaveStatusBtn" class="nc-btn-secondary" style="height:36px;padding:0 12px;font-size:12px;">Save</button>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                    ${['Main class mein hoon', 'Driving right now', 'In a meeting', 'Busy, will reply soon'].map((p) => `<button type="button" class="nc-voice-chip ap-preset-chip" data-ap-preset="${esc(p)}" style="font-size:11px;padding:4px 10px;">${esc(p)}</button>`).join('')}
-                  </div>
-                </div>
-                ${renderSelectRow('autoPilotDurationSelect', 'Auto-Pilot Duration', 'How long AI should auto-reply (max once per 15 min per sender)', ['30 mins', '1 hour', '2 hours', 'Until turned off'], durLabel)}
-                <div style="padding:10px 16px 12px;border-top:1px solid rgba(15,23,42,0.05);">
-                  <div style="display:flex;align-items:center;justify-content:space-between;">
-                    <span style="font-size:12.5px;font-weight:700;color:var(--nc-text);">Auto-Pilot Summary (${logs.length})</span>
-                    ${logs.length > 0 ? '<button type="button" id="clearAutoPilotLogsBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;">Clear</button>' : ''}
-                  </div>
-                  ${logsHtml}
-                </div>
-              </div>
-            `;
-      })()}
-
-          <!-- 5. STORAGE, DATA & NETWORK -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">STORAGE, DATA &amp; NETWORK</div>
-            ${renderNavRow('clearCacheBtn', 'Storage Usage Manager', `Media URLs &amp; local cache (~${storageSizeText})`, 'Clear Cache')}
-            ${renderNavRow('autoDlMobileBtn', 'When Using Mobile Data', summarizeAutoDl(settings.autoDownloadMobile), 'Configure')}
-            ${renderNavRow('autoDlWifiBtn', 'When Connected on Wi-Fi', summarizeAutoDl(settings.autoDownloadWifi), 'Configure')}
-            ${renderNavRow('outboxShortcutBtn', 'Offline Outbox &amp; Mesh Status', `Connected via Cloud • ${appState.isBridgeActive ? 'Bridge Active' : 'Direct Mesh Ready'}`, 'Open')}
-          </div>
-
-          <!-- 6. APP UPDATES & HELP -->
-          <div class="nc-glass-card nc-settings-group">
-            <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.6.1 • Tap to check latest APK &amp; release', 'Check')}
-            <div class="nc-settings-row" style="cursor:default;">
-              <div style="flex:1;">
-                <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
-                <div class="nc-settings-row-sub" style="font-family:var(--nc-mono);font-size:11px;word-break:break-all;">${esc(fingerprint)}</div>
-              </div>
-            </div>
-          </div>
-
-          <button type="button" id="profileLogoutBtn" class="nc-btn-logout">
-            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-            <span>Log Out</span>
-          </button>
+          ${bodyHtml}
         </div>
       </div>
     `;
@@ -308,7 +361,21 @@ export function renderFullSettingsTab(host, ctx) {
   }
 
   function wireEvents() {
-    document.getElementById('settingsBackBtn')?.addEventListener('click', () => switchTab('chats'));
+    document.getElementById('settingsBackBtn')?.addEventListener('click', () => {
+      if (activeCategory !== 'hub') {
+        activeCategory = 'hub';
+        renderMainSettings();
+      } else {
+        switchTab('chats');
+      }
+    });
+
+    ['account_privacy', 'chats_appearance', 'auto_pilot', 'voice_ai', 'notifications_sounds', 'updates_about'].forEach((cat) => {
+      document.getElementById(`cat_${cat}`)?.addEventListener('click', () => {
+        activeCategory = cat;
+        renderMainSettings();
+      });
+    });
 
     document.getElementById('copyUidBtn')?.addEventListener('click', async () => {
       try {
@@ -321,6 +388,19 @@ export function renderFullSettingsTab(host, ctx) {
 
     const avatarInput = document.getElementById('avatarPickerInput');
     document.getElementById('avatarUploadTrigger')?.addEventListener('click', () => avatarInput?.click());
+    document.getElementById('changeAvatarBtn')?.addEventListener('click', () => avatarInput?.click());
+    document.getElementById('removeAvatarBtn')?.addEventListener('click', async () => {
+      showToast('Removing profile photo...');
+      try {
+        await updateCurrentUserPhoto('', true);
+        currentPhotoUrl = '';
+        onProfileUpdated({ photoURL: '', useInitialsAvatar: true });
+        showToast('Profile photo removed');
+        renderMainSettings();
+      } catch (err) {
+        showToast(err?.message || 'Failed removing profile photo');
+      }
+    });
     avatarInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       e.target.value = '';
@@ -330,9 +410,10 @@ export function renderFullSettingsTab(host, ctx) {
         const avatarUrl = await uploadProfileAvatar(file);
         const hidePublic = getWebSettings(uid).profilePhotoVisibility === 'Nobody';
         await updateCurrentUserPhoto(avatarUrl, hidePublic);
-        onProfileUpdated({ photoURL: avatarUrl });
+        currentPhotoUrl = avatarUrl;
+        onProfileUpdated({ photoURL: avatarUrl, useInitialsAvatar: false });
         showToast('Profile photo updated');
-        renderFullSettingsTab(host, ctx);
+        renderMainSettings();
       } catch (err) {
         showToast(err?.message || 'Failed uploading profile photo');
       }
@@ -368,14 +449,14 @@ export function renderFullSettingsTab(host, ctx) {
     document.getElementById('lastSeenSelect')?.addEventListener('change', async (e) => {
       const val = e.target.value;
       saveWebSettings(uid, { lastSeenVisibility: val });
-      await applyPrivacyVisibility({ lastSeenVisibility: val, ownPhotoUrl: photoUrl });
+      await applyPrivacyVisibility({ lastSeenVisibility: val, ownPhotoUrl: currentPhotoUrl });
       showToast(`Last Seen & Online set to ${val}`);
     });
 
     document.getElementById('photoVisSelect')?.addEventListener('change', async (e) => {
       const val = e.target.value;
       saveWebSettings(uid, { profilePhotoVisibility: val });
-      await applyPrivacyVisibility({ profilePhotoVisibility: val, ownPhotoUrl: photoUrl });
+      await applyPrivacyVisibility({ profilePhotoVisibility: val, ownPhotoUrl: currentPhotoUrl });
       showToast(`Profile Photo visibility set to ${val}`);
     });
 
@@ -392,6 +473,7 @@ export function renderFullSettingsTab(host, ctx) {
     wireToggle('readReceiptsToggle', 'readReceipts', 'Read Receipts');
     wireToggle('enterSendsToggle', 'enterKeySends', 'Enter Key Sends');
     wireToggle('mediaVisToggle', 'mediaVisibility', 'Media Visibility');
+    wireToggle('chatSmartBarToggle', 'chatSmartBarEnabled', 'Chat Smart Bar');
     wireToggle('convTonesToggle', 'conversationTones', 'Conversation Tones');
     wireToggle('msgNotifToggle', 'messageNotifications', 'Message Notifications');
     wireToggle('headsUpToggle', 'headsUpPopup', 'Heads-Up Popups');
@@ -412,7 +494,7 @@ export function renderFullSettingsTab(host, ctx) {
     wireVoiceToggle('announceCallerToggle', 'announceIncomingCaller', 'Incoming Caller Announcer');
     wireVoiceToggle('voiceCallAnswerToggle', 'voiceCallAnswerEnabled', 'Voice Call Pick-Up & Cut');
 
-    const mapDurationLabelToMin = (lbl) => lbl === '30 mins' ? 30 : lbl === '2 hours' ? 120 : lbl === 'Until turned off' ? 0 : 60;
+    const mapDurationLabelToMin = (lbl) => lbl === '30 mins' ? 30 : lbl === '2 hours' ? 120 : lbl === '4 hours' ? 240 : lbl === 'Until turned off' ? 0 : 60;
     document.getElementById('autoPilotToggle')?.addEventListener('click', () => {
       const curAp = getAutoPilotState(uid);
       if (curAp.enabled) {
@@ -455,6 +537,9 @@ export function renderFullSettingsTab(host, ctx) {
       clearAutoPilotLogs(uid);
       renderMainSettings();
       showToast('Auto-Pilot summary cleared');
+    });
+    document.getElementById('viewApBriefingBtn')?.addEventListener('click', () => {
+      ctx.onOpenAutoPilotBriefing?.();
     });
 
     document.getElementById('voiceLangSelect')?.addEventListener('change', (e) => {

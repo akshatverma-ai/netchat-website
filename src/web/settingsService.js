@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.6.1';
-const CURRENT_APP_VERSION_CODE = 46;
+const CURRENT_APP_VERSION_NAME = '2.7.0';
+const CURRENT_APP_VERSION_CODE = 47;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -113,7 +113,8 @@ export function getAutoPilotState(uid) {
 
 export function activateAutoPilot(uid, { status, durationMinutes } = {}) {
   const cur = getWebSettings(uid);
-  const mins = Number.isFinite(Number(durationMinutes)) ? Number(durationMinutes) : Number(cur.autoPilotDurationMinutes ?? 60);
+  const rawMins = Number.isFinite(Number(durationMinutes)) ? Number(durationMinutes) : Number(cur.autoPilotDurationMinutes ?? 60);
+  const mins = rawMins === 0 ? 0 : Math.max(1, Math.min(1440, rawMins));
   const cleanStatus = String(status || cur.autoPilotStatus || 'Main abhi busy hoon').trim().slice(0, 140);
   const untilMs = mins > 0 ? Date.now() + mins * 60_000 : 0;
   return saveWebSettings(uid, {
@@ -132,6 +133,21 @@ function autoPilotLogsKey(uid) {
   return `nc_autopilot_logs_v1_${uid || 'guest'}`;
 }
 
+function briefingSeenKey(uid) {
+  return `nc_autopilot_briefing_seen_v1_${uid || 'guest'}`;
+}
+
+export function getLastBriefingSeenMs(uid) {
+  return Number(localStorage.getItem(briefingSeenKey(uid)) || 0);
+}
+
+export function markAutoPilotBriefingSeen(uid) {
+  const logs = getAutoPilotLogs(uid);
+  const latestTs = logs[0]?.timestamp || Date.now();
+  localStorage.setItem(briefingSeenKey(uid), String(latestTs));
+  return latestTs;
+}
+
 export function getAutoPilotLogs(uid) {
   try {
     const raw = localStorage.getItem(autoPilotLogsKey(uid));
@@ -144,7 +160,16 @@ export function getAutoPilotLogs(uid) {
 
 export function appendAutoPilotLog(uid, entry) {
   const list = getAutoPilotLogs(uid);
-  const next = [{ ...entry, timestamp: entry?.timestamp || Date.now() }, ...list].slice(0, 25);
+  const ts = entry?.timestamp || Date.now();
+  const formattedTime = entry?.formattedTime || new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const next = [{
+    ...entry,
+    timestamp: ts,
+    formattedTime,
+    summaryTask: entry?.summaryTask || entry?.incomingPreview || '',
+    priority: (entry?.priority || 'MEDIUM').toUpperCase(),
+    suggestedAction: entry?.suggestedAction || 'Reply',
+  }, ...list].slice(0, 30);
   localStorage.setItem(autoPilotLogsKey(uid), JSON.stringify(next));
   return next;
 }

@@ -9,6 +9,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   onSnapshot,
   arrayUnion,
   Timestamp,
@@ -353,6 +354,64 @@ export async function deleteMessageForEveryone(chatId, msgId) {
     deletedAt: now,
     updatedAt: now,
   });
+
+  // Refresh parent chats/{chatId} summary so home chat list never holds stale deleted text
+  try {
+    const q = query(
+      collection(db, 'chats', chatId, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(15)
+    );
+    const snap = await getDocs(q);
+    let newestDoc = null;
+    let prevActiveDoc = null;
+    snap.forEach((d) => {
+      const m = d.data() || {};
+      if (!newestDoc) newestDoc = { id: d.id, ...m };
+      if (!prevActiveDoc && !m.deletedForEveryone) prevActiveDoc = { id: d.id, ...m };
+    });
+
+    let nextText = '';
+    let nextAt = now;
+    let nextSenderId = '';
+    let nextType = 'TEXT';
+    if (!newestDoc) {
+      nextText = '';
+    } else if (newestDoc.id === msgId || newestDoc.deletedForEveryone) {
+      if (prevActiveDoc) {
+        nextText = prevActiveDoc.type && prevActiveDoc.type !== 'TEXT'
+          ? `[${String(prevActiveDoc.type).toLowerCase()}] ${prevActiveDoc.text || ''}`.trim()
+          : (prevActiveDoc.text || '');
+        nextAt = prevActiveDoc.createdAt || now;
+        nextSenderId = prevActiveDoc.senderId || prevActiveDoc.senderUid || '';
+        nextType = prevActiveDoc.type || 'TEXT';
+      } else {
+        nextText = '🚫 This message was deleted';
+        nextAt = newestDoc.createdAt || now;
+        nextSenderId = newestDoc.senderId || newestDoc.senderUid || '';
+      }
+    } else {
+      nextText = newestDoc.text || '';
+      nextAt = newestDoc.createdAt || now;
+      nextSenderId = newestDoc.senderId || newestDoc.senderUid || '';
+      nextType = newestDoc.type || 'TEXT';
+    }
+    await updateDoc(doc(db, 'chats', chatId), {
+      lastMessageText: nextText.slice(0, 300),
+      lastMessageAt: nextAt,
+      lastSenderId: nextSenderId,
+      lastMessageType: nextType,
+      updatedAt: now,
+    });
+  } catch {
+    // Fallback: mark summary cleanly as deleted tombstone
+    try {
+      await updateDoc(doc(db, 'chats', chatId), {
+        lastMessageText: '🚫 This message was deleted',
+        updatedAt: now,
+      });
+    } catch {}
+  }
 }
 
 export async function blockPeerUser(uid, blockedUid, blockedEmail = '') {
@@ -473,7 +532,7 @@ export class NetchatWebStore {
     this.deletedForMeIds.add(msgId);
     try {
       localStorage.setItem(`nc_del_me_${this.uid}`, JSON.stringify([...this.deletedForMeIds].slice(-300)));
-    } catch {}
+    } catch { }
     this.emit();
   }
 
@@ -560,7 +619,8 @@ export class NetchatWebStore {
           this.profilesMap.set(peerUid, {
             uid: peerUid,
             displayName: data.displayName || '',
-            photoURL: data.photoURL || '',
+            photoURL: data.useInitialsAvatar ? '' : (data.photoURL || ''),
+            useInitialsAvatar: Boolean(data.useInitialsAvatar),
             isOnline: Boolean(data.isOnline),
             lastSeen: tsToMillis(data.lastSeen),
           });
@@ -749,7 +809,7 @@ export class NetchatWebStore {
         isSaved: true,
         isOnline: Boolean(profile?.isOnline),
         lastSeen: profile?.lastSeen || 0,
-        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? 'This message was deleted' : lastMsg.text) : (chatMeta?.lastMessageText || ''),
+        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? '🚫 This message was deleted' : lastMsg.text) : (chatMeta?.lastMessageText === 'This message was deleted' ? '🚫 This message was deleted' : (chatMeta?.lastMessageText || '')),
         lastMessageAt: lastMsg?.createdAt || chatMeta?.lastMessageAt || 0,
         lastSenderId: lastMsg?.senderId || chatMeta?.lastSenderId || '',
         lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,
@@ -780,7 +840,7 @@ export class NetchatWebStore {
         isSaved: false,
         isOnline: Boolean(profile?.isOnline),
         lastSeen: profile?.lastSeen || 0,
-        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? 'This message was deleted' : lastMsg.text) : (chatMeta.lastMessageText || ''),
+        lastMessageText: lastMsg ? (lastMsg.deletedForEveryone ? '🚫 This message was deleted' : lastMsg.text) : (chatMeta.lastMessageText === 'This message was deleted' ? '🚫 This message was deleted' : (chatMeta.lastMessageText || '')),
         lastMessageAt: lastMsg?.createdAt || chatMeta.lastMessageAt || 0,
         lastSenderId: lastMsg?.senderId || chatMeta.lastSenderId || '',
         lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,

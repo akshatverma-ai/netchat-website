@@ -1,11 +1,11 @@
 {
-  "versionName": "2.6.1",
-  "versionCode": 46,
+  "versionName": "2.7.0",
+  "versionCode": 47,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-07",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23299958,
-  "sha256": "2DECB6ADEA9E03A178B2C20BDE967D01E3B1D76FC3C42639A2133EAD305818C2",
-  "releaseNotes": "• Official Release v2.6.1 (Build 46)\n• Clean Command Wrapper Stripping: \"Rahul ko ye bolo kya kar rahe ho\" and \"Akshu ko English mein daal ke bhejo ki...\" now strip all carrier phrases and translation instructions so recipients receive only the exact clean message\n• Upgraded AI Brain & Factual Q&A Grounding: Prioritized Gemini 2.5/2.0 Flash -> Groq 70B -> Cloudflare Llama 3.3 70B at temperature=0.1 with 60-day IST Calendar and strict factual reasoning (no lightweight 8B Q&A downgrade)",
+  "apkSizeBytes": 23316333,
+  "sha256": "15AEF4AFAAC77EB760E98E72025729C93A9DACD0570B9E303E085FAEA0D408AE",
+  "releaseNotes": "• Official Release v2.7.0 (Build 47)\n• Clean Home Chat List on Delete: Deleting messages for me or for everyone now immediately refreshes the parent chat preview from remaining messages or shows the clean tombstone\n• WhatsApp-Style Settings Categories: Redesigned Settings into a sleek Hub with 6 dedicated sub-screens (Account & Privacy, Chats & Appearance, AI Auto-Pilot, Hey Netchat Voice AI, Notifications & Sounds, Updates & About)\n• Cross-Platform DP Sync & Remove Photo: Removing your profile photo clears Firebase/SQLite and renders crisp colored letter-initial avatars without Gmail photo fallback\n• Conversational Multi-Turn AI Auto-Pilot + Return Briefing: Human-like multi-turn context replies, 4-hour / Until Turned Off durations, live countdown pill, and interactive AI Return Briefing sheet",
   "isMandatory": false
 }

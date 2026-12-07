@@ -124,7 +124,19 @@ export async function syncCurrentUserRegistration(user) {
   const displayName = (user.displayName || fallbackName).trim().slice(0, 60);
   const rawHandle = normalizedEmail ? `@${normalizedEmail.split('@')[0]}` : `@user_${uid.slice(0, 6)}`;
   const handle = rawHandle.length >= 3 ? rawHandle.slice(0, 100) : rawHandle.padEnd(3, '_');
-  const photoURL = (user.photoURL || '').trim().slice(0, 2048);
+  // Check if user previously removed their DP (useInitialsAvatar = true) before touching photoURL
+  let useInitialsAvatar = false;
+  let existingUserDoc = null;
+  try {
+    const uSnap = await getDoc(doc(db, 'users', uid));
+    if (uSnap.exists()) {
+      existingUserDoc = uSnap.data() || {};
+      useInitialsAvatar = Boolean(existingUserDoc.useInitialsAvatar) || existingUserDoc.photoURL === '';
+    }
+  } catch {}
+  const photoURL = useInitialsAvatar
+    ? ''
+    : ((existingUserDoc?.photoURL || user.photoURL || '').trim().slice(0, 2048));
 
   // 1. Sync /email_lookup/{normalizedEmail} (verified Google email accounts)
   if (email && user.emailVerified) {
@@ -138,6 +150,7 @@ export async function syncCurrentUserRegistration(user) {
           normalizedEmail,
           displayName,
           photoURL,
+          useInitialsAvatar,
           isEmailVerified: true,
           createdAt: now,
           updatedAt: now,
@@ -146,6 +159,7 @@ export async function syncCurrentUserRegistration(user) {
         await updateDoc(lookupRef, {
           displayName,
           photoURL,
+          useInitialsAvatar,
           isEmailVerified: true,
           updatedAt: now,
         });
@@ -164,6 +178,7 @@ export async function syncCurrentUserRegistration(user) {
         uid,
         displayName,
         photoURL,
+        useInitialsAvatar,
         isOnline: true,
         lastSeen: now,
       });
@@ -171,6 +186,7 @@ export async function syncCurrentUserRegistration(user) {
       await updateDoc(publicRef, {
         displayName,
         photoURL,
+        useInitialsAvatar,
         isOnline: true,
         lastSeen: now,
       });
@@ -182,18 +198,18 @@ export async function syncCurrentUserRegistration(user) {
   // 3. Sync /users/{uid}
   try {
     const userRef = doc(db, 'users', uid);
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
+    if (!existingUserDoc) {
       const userData = {
         uid,
         displayName,
         handle,
         statusMessage: 'Online via Netchat Web',
         identityFingerprint: `fp_${uid.slice(0, 16)}`,
+        photoURL,
+        useInitialsAvatar,
         createdAt: now,
         updatedAt: now,
       };
-      if (photoURL) userData.photoURL = photoURL;
       if (email) {
         userData.email = email;
         userData.normalizedEmail = normalizedEmail;
@@ -203,14 +219,15 @@ export async function syncCurrentUserRegistration(user) {
       }
       await setDoc(userRef, userData);
     } else {
-      const existing = snap.data() || {};
+      const existing = existingUserDoc;
       const updates = {
         displayName: existing.displayName || displayName,
         handle: existing.handle?.length >= 3 ? existing.handle : handle,
         statusMessage: existing.statusMessage || 'Online via Netchat Web',
+        useInitialsAvatar,
+        photoURL,
         updatedAt: now,
       };
-      if (photoURL) updates.photoURL = photoURL;
       if (email && !existing.email) {
         updates.email = email;
         updates.normalizedEmail = normalizedEmail;
@@ -328,17 +345,22 @@ export async function updateCurrentUserPhoto(photoUrl, hidePublicPhoto = false) 
   const user = auth.currentUser;
   if (!user) throw new Error('User is not authenticated.');
   const safeUrl = String(photoUrl || '').trim().slice(0, 2048);
+  const useInitialsAvatar = !safeUrl;
   const now = Timestamp.now();
 
-  await updateProfile(user, { photoURL: safeUrl || null }).catch(() => {});
+  await updateProfile(user, { photoURL: safeUrl || '' }).catch(() => {});
   await updateDoc(doc(db, 'users', user.uid), {
     photoURL: safeUrl,
+    useInitialsAvatar,
+    avatarUpdatedAt: now,
     updatedAt: now,
   });
 
   try {
     await updateDoc(doc(db, 'public_profiles', user.uid), {
       photoURL: hidePublicPhoto ? '' : safeUrl,
+      useInitialsAvatar,
+      avatarUpdatedAt: now,
       lastSeen: now,
     });
   } catch {}
@@ -347,6 +369,7 @@ export async function updateCurrentUserPhoto(photoUrl, hidePublicPhoto = false) 
     try {
       await updateDoc(doc(db, 'email_lookup', user.email.trim().toLowerCase()), {
         photoURL: hidePublicPhoto ? '' : safeUrl,
+        useInitialsAvatar,
         updatedAt: now,
       });
     } catch {}

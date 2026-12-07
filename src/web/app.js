@@ -39,7 +39,11 @@ import {
   getAutoPilotState,
   activateAutoPilot,
   disableAutoPilot,
+  getAutoPilotLogs,
   appendAutoPilotLog,
+  clearAutoPilotLogs,
+  getLastBriefingSeenMs,
+  markAutoPilotBriefingSeen,
 } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
@@ -56,8 +60,8 @@ let voiceController = null;
 let lastAnnouncedIncomingCallId = null;
 let typingUnsub = null;
 let typingTimeout = null;
-const autoPilotLastRepliedBySender = new Map();
-const AUTO_PILOT_COOLDOWN_MS = 15 * 60 * 1000;
+const handledAutoPilotMsgIds = new Set();
+let autoPilotTickerId = null;
 
 let appState = {
   activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
@@ -257,8 +261,13 @@ function renderWorkspaceSkeleton() {
     currentUser.displayName ||
     currentUser.email?.split('@')[0] ||
     'You';
-  const avatarHtml = currentUser.photoURL
-    ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="${escapeHtml(displayName)}">`
+  const effectivePhotoUrl = userDocProfile?.useInitialsAvatar
+    ? ''
+    : (userDocProfile && Object.prototype.hasOwnProperty.call(userDocProfile, 'photoURL')
+      ? (userDocProfile.photoURL || '')
+      : (currentUser.photoURL || ''));
+  const avatarHtml = effectivePhotoUrl
+    ? `<img src="${escapeHtml(effectivePhotoUrl)}" alt="${escapeHtml(displayName)}">`
     : escapeHtml((displayName[0] || 'N').toUpperCase());
 
   rootEl.innerHTML = `
@@ -637,8 +646,113 @@ function renderActiveTabPane() {
 }
 
 /* ---- Tab 1: ChatsScreen.kt ---- */
+function openAutoPilotBriefingModal() {
+  if (!currentUser) return;
+  const uid = currentUser.uid;
+  const logs = getAutoPilotLogs(uid);
+  const ap = getAutoPilotState(uid);
+  const cardsHtml = logs.length === 0
+    ? `<p style="font-size:13px;color:var(--nc-text-dim);margin:8px 0 14px;">${ap.enabled ? `Auto-Pilot is active (${escapeHtml(ap.status)}). Summaries of incoming chats will appear here.` : 'No handled messages in Auto-Pilot briefing yet.'}</p>`
+    : `<div style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;margin:10px 0 14px;">
+        ${logs.slice(0, 15).map((entry, idx) => {
+          const prio = (entry.priority || 'MEDIUM').toUpperCase();
+          const prioBg = prio === 'URGENT' ? 'rgba(220,38,38,0.14)' : prio === 'HIGH' || prio === 'MEDIUM' ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.14)';
+          const prioFg = prio === 'URGENT' ? '#DC2626' : prio === 'HIGH' || prio === 'MEDIUM' ? '#D97706' : '#059669';
+          return `
+            <div style="padding:10px 12px;border-radius:12px;background:rgba(248,250,252,0.95);border:1px solid rgba(226,232,240,0.9);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong style="font-size:13.5px;color:var(--nc-text);">${escapeHtml(entry.senderName || 'Friend')}</strong>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-size:11px;color:var(--nc-text-dim);">${escapeHtml(entry.formattedTime || '')}</span>
+                  <span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px;background:${prioBg};color:${prioFg};">${escapeHtml(prio)}</span>
+                </div>
+              </div>
+              <div style="font-size:12.5px;font-weight:600;color:var(--nc-text);margin-top:4px;">${escapeHtml(entry.summaryTask || entry.incomingPreview || '')}</div>
+              <div style="font-size:11.5px;color:var(--nc-purple);margin-top:3px;">Replied: "${escapeHtml(entry.replySent || '')}"</div>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button type="button" class="nc-btn-secondary ap-briefing-reply-btn" data-ap-idx="${idx}" style="height:26px;padding:0 10px;font-size:11px;color:var(--nc-purple);">Reply</button>
+                <button type="button" class="nc-btn-secondary ap-briefing-call-btn" data-ap-idx="${idx}" style="height:26px;padding:0 10px;font-size:11px;color:#059669;">Call</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>`;
+
+  openAppModal(`
+    <h3 style="margin-bottom:2px;">✨ AI Auto-Pilot Briefing</h3>
+    <div style="font-size:12px;color:var(--nc-text-dim);">Handled ${logs.length} message${logs.length === 1 ? '' : 's'} while away</div>
+    ${cardsHtml}
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      ${logs.length > 0 ? '<button type="button" id="clearBriefingBtn" class="nc-btn-secondary">Clear</button>' : ''}
+      <button type="button" id="markBriefingSeenBtn" class="nc-btn-primary" style="height:38px;">Mark Reviewed</button>
+    </div>
+  `);
+
+  document.querySelectorAll('.ap-briefing-reply-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const entry = logs[Number(btn.dataset.apIdx)];
+      markAutoPilotBriefingSeen(uid);
+      closeAppModal();
+      if (entry?.chatId) {
+        switchTab('chats');
+        openChatInUi(entry.chatId);
+      }
+    });
+  });
+  document.querySelectorAll('.ap-briefing-call-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const entry = logs[Number(btn.dataset.apIdx)];
+      markAutoPilotBriefingSeen(uid);
+      closeAppModal();
+      const conv = appState.conversations.find((c) => c.chatId === entry?.chatId);
+      if (conv && callController) {
+        callController.startOutgoingCall({
+          peerUid: conv.peerUid,
+          peerName: conv.name,
+          peerEmail: conv.email,
+          isVideo: false,
+        });
+      }
+    });
+  });
+  document.getElementById('clearBriefingBtn')?.addEventListener('click', () => {
+    clearAutoPilotLogs(uid);
+    markAutoPilotBriefingSeen(uid);
+    closeAppModal();
+    if (appState.activeTab === 'chats') renderChatsTabScreen(document.getElementById('sidebarTabHost'));
+  });
+  document.getElementById('markBriefingSeenBtn')?.addEventListener('click', () => {
+    markAutoPilotBriefingSeen(uid);
+    closeAppModal();
+    if (appState.activeTab === 'chats') renderChatsTabScreen(document.getElementById('sidebarTabHost'));
+  });
+}
+
 function renderChatsTabScreen(host) {
   const unreadCount = appState.conversations.filter((c) => c.unreadCount > 0).length;
+  const apState = currentUser ? getAutoPilotState(currentUser.uid) : { enabled: false };
+  const apLogs = currentUser ? getAutoPilotLogs(currentUser.uid) : [];
+  const hasUnseenBriefing = apLogs.length > 0 && (apLogs[0].timestamp || 0) > getLastBriefingSeenMs(currentUser?.uid);
+  let apPillText = '';
+  if (apState.enabled) {
+    if (apState.untilMs > 0) {
+      const totalMins = Math.max(1, Math.ceil((apState.untilMs - Date.now()) / 60000));
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      apPillText = `Auto-Pilot active • ${h > 0 ? `${h}h ${m}m left` : `${m}m left`}`;
+    } else {
+      apPillText = 'Auto-Pilot active • Indefinite';
+    }
+  } else if (hasUnseenBriefing) {
+    apPillText = `✨ AI Return Briefing ready (${apLogs.length})`;
+  }
+  const apPillHtml = apPillText ? `
+    <div id="apLiveBannerPill" style="margin:6px 0 2px;padding:8px 12px;border-radius:14px;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.28);display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:12px;font-weight:700;color:var(--nc-purple);">
+      <span>${escapeHtml(apPillText)}</span>
+      <span style="font-size:11px;opacity:0.85;">View Briefing ›</span>
+    </div>
+  ` : '';
+
   host.innerHTML = `
     <div class="nc-screen-stack">
       <div class="nc-search-row">
@@ -666,6 +780,7 @@ function renderChatsTabScreen(host) {
         <button type="button" class="nc-tab-pill ${appState.filter === 'groups' ? 'active' : ''}" data-chat-filter="groups">Groups</button>
         <button type="button" class="nc-tab-pill ${appState.filter === 'favorites' ? 'active' : ''}" data-chat-filter="favorites">Favorites</button>
       </div>
+      ${apPillHtml}
 
       <div id="chatListEl" class="nc-chat-list"></div>
 
@@ -676,6 +791,15 @@ function renderChatsTabScreen(host) {
       </button>
     </div>
   `;
+  document.getElementById('apLiveBannerPill')?.addEventListener('click', openAutoPilotBriefingModal);
+  if (autoPilotTickerId) { clearInterval(autoPilotTickerId); autoPilotTickerId = null; }
+  if (apState.enabled) {
+    autoPilotTickerId = setInterval(() => {
+      if (appState.activeTab === 'chats' && document.getElementById('apLiveBannerPill')) {
+        renderChatsTabScreen(document.getElementById('sidebarTabHost'));
+      }
+    }, 30_000);
+  }
 
   document.getElementById('chatSearchInput')?.addEventListener('input', (e) => {
     appState.searchQuery = e.target.value || '';
@@ -1061,12 +1185,17 @@ function renderProfileTabScreen(host) {
       voiceController?.refreshPassiveWake();
       updateVoiceOrbState();
     },
+    onOpenAutoPilotBriefing: openAutoPilotBriefingModal,
     onProfileUpdated: (updated) => {
       userDocProfile = { ...(userDocProfile || {}), ...updated };
-      if (updated.photoURL && currentUser) {
+      if (('photoURL' in updated || 'useInitialsAvatar' in updated) && currentUser) {
         const railBox = document.getElementById('railAvatarBox');
         if (railBox) {
-          railBox.innerHTML = `<img src="${escapeHtml(updated.photoURL)}" alt="Profile">`;
+          const nextPhoto = updated.useInitialsAvatar ? '' : (updated.photoURL || '');
+          const dispName = userDocProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'N';
+          railBox.innerHTML = nextPhoto
+            ? `<img src="${escapeHtml(nextPhoto)}" alt="Profile">`
+            : escapeHtml((dispName[0] || 'N').toUpperCase());
         }
       }
     },
@@ -2964,13 +3093,24 @@ window.addEventListener('beforeunload', () => {
         if (/^✨\s*Auto-Pilot/i.test(incomingMsg.text)) return;
         const ap = getAutoPilotState(currentUser.uid);
         if (!ap.enabled) return;
-        const lastAt = autoPilotLastRepliedBySender.get(incomingMsg.senderId) || 0;
-        if (Date.now() - lastAt < AUTO_PILOT_COOLDOWN_MS) return;
-        autoPilotLastRepliedBySender.set(incomingMsg.senderId, Date.now());
+        const msgKey = incomingMsg.id || `${incomingMsg.chatId}_${incomingMsg.timestamp || Date.now()}`;
+        if (handledAutoPilotMsgIds.has(msgKey)) return;
+        handledAutoPilotMsgIds.add(msgKey);
+        if (handledAutoPilotMsgIds.size > 300) {
+          const first = handledAutoPilotMsgIds.values().next().value;
+          handledAutoPilotMsgIds.delete(first);
+        }
 
         const conv = (appState.conversations || []).find((c) => c.peerUid === incomingMsg.senderId || c.chatId === incomingMsg.chatId);
         const senderName = conv?.name || incomingMsg.senderEmail?.split('@')[0] || 'Friend';
         const myName = userDocProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'User';
+        const threadMsgs = (store?.messagesMap?.get(incomingMsg.chatId) || [])
+          .filter((m) => !m.deletedForEveryone && m.text)
+          .slice(-10)
+          .map((m) => ({
+            sender: m.senderId === currentUser.uid ? myName : senderName,
+            text: String(m.text).slice(0, 180),
+          }));
 
         try {
           const token = await currentUser.getIdToken();
@@ -2979,8 +3119,12 @@ window.addEventListener('beforeunload', () => {
             statusReason: ap.status,
             incomingSenderName: senderName,
             incomingMessage: incomingMsg.text.slice(0, 360),
+            conversationThread: threadMsgs,
           });
           let replyText = '';
+          let summaryTask = '';
+          let priority = 'MEDIUM';
+          let suggestedAction = 'Reply';
           for (const ep of [
             'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/auto-pilot',
             '/api/netchat-media/v1/ai/auto-pilot',
@@ -2993,7 +3137,13 @@ window.addEventListener('beforeunload', () => {
               });
               if (r.ok) {
                 const j = await r.json();
-                if (j?.replyText) { replyText = j.replyText; break; }
+                if (j?.replyText) {
+                  replyText = j.replyText;
+                  summaryTask = j.summaryTask || '';
+                  priority = j.priority || 'MEDIUM';
+                  suggestedAction = j.suggestedAction || 'Reply';
+                  break;
+                }
               }
             } catch {}
           }
@@ -3010,6 +3160,9 @@ window.addEventListener('beforeunload', () => {
             senderName,
             incomingPreview: incomingMsg.text.slice(0, 80),
             replySent: replyText,
+            summaryTask: summaryTask || incomingMsg.text.slice(0, 80),
+            priority,
+            suggestedAction,
           });
           showToast(`✨ Auto-Pilot replied to ${senderName}`);
         } catch {}
