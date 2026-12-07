@@ -143,7 +143,7 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
     senderPhotoUrl: user.photoURL || '',
     messageType: 'TEXT',
     text: trimmed.slice(0, 140),
-  }).catch(() => {});
+  }).catch(() => { });
 
   await ensureFirestoreChat(user.uid, recipientUid, trimmed);
   const now = Timestamp.now();
@@ -264,7 +264,7 @@ export async function sendMediaMessage({
     senderPhotoUrl: user.photoURL || '',
     messageType: mediaType,
     text: previewText.slice(0, 140),
-  }).catch(() => {});
+  }).catch(() => { });
   return msgId;
 }
 
@@ -329,7 +329,7 @@ export async function forwardChatMessage({ sourceMsg, targetConv }) {
     senderPhotoUrl: user.photoURL || '',
     messageType: msgType,
     text: previewText.slice(0, 140),
-  }).catch(() => {});
+  }).catch(() => { });
   return newMsgId;
 }
 
@@ -422,7 +422,7 @@ export async function setTypingStatus(chatId, isTyping) {
 export function listenPeerTyping(chatId, peerUid, callback) {
   if (!chatId || !peerUid) {
     callback(false);
-    return () => {};
+    return () => { };
   }
   return onSnapshot(
     doc(db, 'typing', `${chatId}_${peerUid}`),
@@ -490,7 +490,7 @@ export class NetchatWebStore {
         this.blockedUids = nextBlocked;
         this.emit();
       },
-      () => {}
+      () => { }
     );
     this.unsubscribers.push(unsubBlocked);
 
@@ -567,7 +567,7 @@ export class NetchatWebStore {
           this.emit();
         }
       },
-      () => {}
+      () => { }
     );
     this.profileUnsubs.set(peerUid, unsub);
   }
@@ -653,7 +653,7 @@ export class NetchatWebStore {
                 updatedAt: Timestamp.now(),
               };
               if (needsRead) ack.readBy = arrayUnion(this.uid);
-              updateDoc(d.ref, ack).catch(() => {});
+              updateDoc(d.ref, ack).catch(() => { });
             }
           }
         });
@@ -676,7 +676,7 @@ export class NetchatWebStore {
               ) {
                 try {
                   this.onNewIncomingMessage?.(m);
-                } catch {}
+                } catch { }
               }
             }
           }
@@ -811,11 +811,11 @@ export class NetchatWebStore {
   }
 
   stop() {
-    this.unsubscribers.forEach((u) => { try { u(); } catch {} });
+    this.unsubscribers.forEach((u) => { try { u(); } catch { } });
     this.unsubscribers = [];
-    this.chatMsgUnsubs.forEach((u) => { try { u(); } catch {} });
+    this.chatMsgUnsubs.forEach((u) => { try { u(); } catch { } });
     this.chatMsgUnsubs.clear();
-    this.profileUnsubs.forEach((u) => { try { u(); } catch {} });
+    this.profileUnsubs.forEach((u) => { try { u(); } catch { } });
     this.profileUnsubs.clear();
   }
 }

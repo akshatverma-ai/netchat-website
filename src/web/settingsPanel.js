@@ -186,21 +186,21 @@ export function renderFullSettingsTab(host, ctx) {
 
           <!-- 4C. AI SMART AUTO-PILOT ("BUSY / CLASS / DRIVING MODE") -->
           ${(() => {
-            const ap = getAutoPilotState(uid);
-            const logs = getAutoPilotLogs(uid);
-            const remLabel = ap.enabled
-              ? (ap.untilMs > 0 ? `Active • ~${Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000))} min left` : 'Active • Until turned off')
-              : 'Off • Say "1 ghante ke liye auto-reply laga do ki main class mein hoon"';
-            const durLabel = ap.durationMinutes === 30 ? '30 mins' : ap.durationMinutes === 120 ? '2 hours' : ap.durationMinutes === 0 ? 'Until turned off' : '1 hour';
-            const logsHtml = logs.length === 0
-              ? '<div style="font-size:12px;color:var(--nc-text-muted);padding:4px 0;">No auto-replies sent yet.</div>'
-              : logs.slice(0, 5).map((l) => `
+        const ap = getAutoPilotState(uid);
+        const logs = getAutoPilotLogs(uid);
+        const remLabel = ap.enabled
+          ? (ap.untilMs > 0 ? `Active • ~${Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000))} min left` : 'Active • Until turned off')
+          : 'Off • Say "1 ghante ke liye auto-reply laga do ki main class mein hoon"';
+        const durLabel = ap.durationMinutes === 30 ? '30 mins' : ap.durationMinutes === 120 ? '2 hours' : ap.durationMinutes === 0 ? 'Until turned off' : '1 hour';
+        const logsHtml = logs.length === 0
+          ? '<div style="font-size:12px;color:var(--nc-text-muted);padding:4px 0;">No auto-replies sent yet.</div>'
+          : logs.slice(0, 5).map((l) => `
                   <div style="font-size:12px;padding:6px 8px;border-radius:10px;background:rgba(139,92,246,0.06);margin-top:6px;">
                     <div style="font-weight:700;color:var(--nc-text);">✨ Auto-Pilot → ${esc(l.senderName || 'Peer')}</div>
                     <div style="color:var(--nc-purple);margin-top:2px;">"${esc(l.replySent || '')}"</div>
                   </div>
                 `).join('');
-            return `
+        return `
               <div class="nc-glass-card nc-settings-group">
                 <div class="nc-settings-sec-title">AI SMART AUTO-PILOT (BUSY / CLASS / DRIVING)</div>
                 ${renderToggleRow('autoPilotToggle', 'AI Smart Auto-Pilot', remLabel, ap.enabled)}
@@ -224,7 +224,7 @@ export function renderFullSettingsTab(host, ctx) {
                 </div>
               </div>
             `;
-          })()}
+      })()}
 
           <!-- 5. STORAGE, DATA & NETWORK -->
           <div class="nc-glass-card nc-settings-group">
@@ -238,7 +238,7 @@ export function renderFullSettingsTab(host, ctx) {
           <!-- 6. APP UPDATES & HELP -->
           <div class="nc-glass-card nc-settings-group">
             <div class="nc-settings-sec-title">APP UPDATES &amp; HELP</div>
-            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.5.1 • Tap to check latest APK &amp; release', 'Check')}
+            ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.6.0 • Tap to check latest APK &amp; release', 'Check')}
             <div class="nc-settings-row" style="cursor:default;">
               <div style="flex:1;">
                 <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>

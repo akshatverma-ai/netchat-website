@@ -2,8 +2,8 @@ import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.5.1';
-const CURRENT_APP_VERSION_CODE = 44;
+const CURRENT_APP_VERSION_NAME = '2.6.0';
+const CURRENT_APP_VERSION_CODE = 45;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -17,6 +17,7 @@ export const DEFAULT_WEB_SETTINGS = {
   fontSize: 'Medium', // 'Small' | 'Medium' | 'Large'
   enterKeySends: true,
   mediaVisibility: true,
+  chatSmartBarEnabled: true,
 
   // Notifications & Calls
   conversationTones: true,

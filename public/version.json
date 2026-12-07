@@ -1,11 +1,11 @@
 {
-  "versionName": "2.5.1",
-  "versionCode": 44,
+  "versionName": "2.6.0",
+  "versionCode": 45,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-06",
+  "releaseDate": "2026-12-07",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23299948,
-  "sha256": "3764A2316F0AE34BC92C285EA2750DE81D25BFEDADE75D1B7ACE8AECD9244F73",
-  "releaseNotes": "• Official Release v2.5.1 (Build 44)\n• Deterministic Action-First Voice Router: \"Akshu ki screen open karo\", \"settings open karo\", \"home screen pe jao\", \"abhi jo message aaya use delete karo\", and \"jo message kiya hai sabke paas se delete karo everyone me\" now execute deterministically in-app in <20ms without falling into GENERAL_QA\n• Delete For Everyone & Incoming Delete: Full voice support for deleting the latest incoming message locally or outgoing message for everyone across Firestore + Room/Web",
+  "apkSizeBytes": 23299958,
+  "sha256": "1B5549815D9B48EB256B90D37E62EBBECD001E12FBA8C34BFB3EFBBBCEE5EDFB",
+  "releaseNotes": "• Official Release v2.6.0 (Build 45)\n• True Agentic AI Brain (Hey Netchat): Removed brittle regex traps so every question, command, and nuanced Hinglish/Hindi/English phrasing routes cleanly through our 60-day IST Calendar & Complete App Knowledge Map LLM\n• Deep Navigation & All Settings by Voice: Open Profile/DP, Privacy & Security, Archived Chats, Starred/Favorites, or toggle Dark Mode, Blue Ticks, Last Seen, Wake Word, Auto-Pilot, and Chat Smart Bar naturally\n• Urgent Call Fast-Path: Live call pick-up, cut, mute, and speaker controls execute instantaneously",
   "isMandatory": false
 }

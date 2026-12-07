@@ -2840,13 +2840,27 @@ window.addEventListener('beforeunload', () => {
           openChatInUi(conv.chatId);
           return `Opening chat with ${conv.name || 'Contact'}`;
         }
-        if (dest === 'SETTINGS') {
+        if (dest === 'SETTINGS' || dest === 'VOICE_SETTINGS' || dest === 'PRIVACY_SETTINGS') {
           switchTab('profile');
-          return 'Settings khol di hai';
+          return dest === 'PRIVACY_SETTINGS'
+            ? 'Privacy settings khol di hai'
+            : dest === 'VOICE_SETTINGS'
+              ? 'Voice Assistant settings khol di hai'
+              : 'Settings khol di hai';
         }
-        if (dest === 'PROFILE') {
+        if (dest === 'PROFILE' || dest === 'PROFILE_DP') {
           switchTab('profile');
-          return 'Profile khol di hai';
+          return 'Profile aur DP settings khol di hai';
+        }
+        if (dest === 'ARCHIVED_CHATS') {
+          appState.filter = 'all';
+          switchTab('chats');
+          return 'Archived chats khol di hai';
+        }
+        if (dest === 'STARRED_MESSAGES') {
+          appState.filter = 'favorites';
+          switchTab('chats');
+          return 'Favorites aur starred messages khol di hai';
         }
         if (dest === 'CALLS') {
           switchTab('calls');
@@ -2875,6 +2889,17 @@ window.addEventListener('beforeunload', () => {
         if (action === 'READ_RECEIPTS_ON') { saveWebSettings(uid, { readReceipts: true }); return 'Blue ticks turned on'; }
         if (action === 'WAKE_WORD_OFF') { saveWebSettings(uid, { voiceWakeWordEnabled: false }); return 'Hey Netchat turned off'; }
         if (action === 'WAKE_WORD_ON') { saveWebSettings(uid, { voiceWakeWordEnabled: true }); return 'Hey Netchat turned on'; }
+        if (action === 'ANNOUNCE_CALLER_ON') { saveWebSettings(uid, { announceIncomingCaller: true }); return 'Caller announcement enabled'; }
+        if (action === 'ANNOUNCE_CALLER_OFF') { saveWebSettings(uid, { announceIncomingCaller: false }); return 'Caller announcement disabled'; }
+        if (action === 'CALL_VOICE_ON') { saveWebSettings(uid, { voiceCallAnswerEnabled: true }); return 'Call voice controls enabled'; }
+        if (action === 'CALL_VOICE_OFF') { saveWebSettings(uid, { voiceCallAnswerEnabled: false }); return 'Call voice controls disabled'; }
+        if (action === 'LAST_SEEN_EVERYONE') { saveWebSettings(uid, { lastSeenVisibility: 'Everyone' }); return 'Last seen set to Everyone'; }
+        if (action === 'LAST_SEEN_CONTACTS') { saveWebSettings(uid, { lastSeenVisibility: 'My Contacts' }); return 'Last seen set to My Contacts'; }
+        if (action === 'LAST_SEEN_NOBODY') { saveWebSettings(uid, { lastSeenVisibility: 'Nobody' }); return 'Last seen hidden'; }
+        if (action === 'SMART_BAR_ON') { saveWebSettings(uid, { chatSmartBarEnabled: true }); return 'Chat Smart Bar enabled'; }
+        if (action === 'SMART_BAR_OFF') { saveWebSettings(uid, { chatSmartBarEnabled: false }); return 'Chat Smart Bar disabled'; }
+        if (action === 'AUTO_PILOT_ON') { activateAutoPilot(uid, {}); return 'AI Auto-Pilot enabled'; }
+        if (action === 'AUTO_PILOT_OFF') { disableAutoPilot(uid); return 'AI Auto-Pilot disabled'; }
         return 'Setting updated';
       },
       onSetAutoPilot: ({ enabled, durationMinutes, status }) => {

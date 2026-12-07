@@ -37,13 +37,38 @@ export function parseConnectedCallControlPhrase(transcript = '') {
   if (['mute', 'mute karo', 'mic band karo', 'mute mic'].includes(cleaned)) return 'MUTE_ON';
   if (['unmute', 'unmute karo', 'mic on karo', 'unmute mic'].includes(cleaned)) return 'MUTE_OFF';
   if ((cleaned.includes('camera') || cleaned.includes('video')) &&
-      (cleaned.includes('band') || cleaned.includes('off') || cleaned.includes('disable')) &&
-      !cleaned.includes('call')) return 'CAMERA_OFF';
+    (cleaned.includes('band') || cleaned.includes('off') || cleaned.includes('disable')) &&
+    !cleaned.includes('call')) return 'CAMERA_OFF';
   if (cleaned.includes('camera') && (cleaned.includes('on') || cleaned.includes('chalu') || cleaned.includes('enable'))) {
     return 'CAMERA_ON';
   }
   if (/\b(?:call\s+cut(?:\s+karo|\s+kar)?|cut\s+karo|cut\s+the\s+call|call\s+kaat\s*(?:do|de)|kaat\s+do|end\s+(?:the\s+)?call|hang\s*up|disconnect(?:\s+call)?)\b/i.test(cleaned)) {
     return 'END_CALL';
+  }
+  return null;
+}
+
+export function parseUrgentWebCallControl(transcript = '', activeCallState = 'NONE') {
+  const state = String(activeCallState || 'NONE').toUpperCase();
+  if (state === 'INCOMING' || state === 'INCOMING_RINGING') {
+    const inc = parseIncomingCallPhrase(transcript);
+    if (inc !== null) return inc ? { type: 'ACCEPT_CALL' } : { type: 'REJECT_CALL' };
+  }
+  if (state !== 'NONE' && state !== 'IDLE') {
+    const ctrl = parseConnectedCallControlPhrase(transcript);
+    if (ctrl) return { type: 'CALL_CONTROL', action: ctrl };
+  }
+  const cleaned = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
+    .toLowerCase()
+    .replace(/[.,!?।]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const words = cleaned.split(' ').filter(Boolean);
+  if (words.length >= 1 && words.length <= 4) {
+    if (ACCEPT_CALL_PHRASES.includes(cleaned)) return { type: 'ACCEPT_CALL' };
+    if (REJECT_CALL_PHRASES.includes(cleaned)) return { type: 'REJECT_CALL' };
+    const ctrl = parseConnectedCallControlPhrase(cleaned);
+    if (ctrl) return { type: 'CALL_CONTROL', action: ctrl };
   }
   return null;
 }
@@ -148,11 +173,11 @@ export function extractTranslationLanguage(rawTranscript = '') {
   const text = normalizeVoiceText(rawTranscript);
   const low = text.toLowerCase();
   if (/\b(?:in\s+english|english\s+(?:mein|me|main)|angrezi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+english)\b/i.test(low) ||
-      /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
+    /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
     return 'en';
   }
   if (/\b(?:in\s+hindi|hindi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+hindi)\b/i.test(low) ||
-      /हिंदी\s*(?:में)/.test(text)) {
+    /हिंदी\s*(?:में)/.test(text)) {
     return 'hi';
   }
   return null;
@@ -190,7 +215,7 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   const fullLower = trimmed.toLowerCase();
   if ((fullLower.includes('hey netchat') || fullLower.includes('voice assistant') || fullLower.includes('wake word')) &&
-      (fullLower.includes('band') || fullLower.includes('off') || fullLower.includes('disable') || fullLower.includes('stop'))) {
+    (fullLower.includes('band') || fullLower.includes('off') || fullLower.includes('disable') || fullLower.includes('stop'))) {
     return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
   }
 
@@ -216,15 +241,15 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     return { type: 'SETTING', action: 'THEME_MINT' };
   }
   if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
-      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('hide'))) {
+    (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('hide'))) {
     return { type: 'SETTING', action: 'READ_RECEIPTS_OFF' };
   }
   if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
-      (lower.includes('on') || lower.includes('enable') || lower.includes('chalu'))) {
+    (lower.includes('on') || lower.includes('enable') || lower.includes('chalu'))) {
     return { type: 'SETTING', action: 'READ_RECEIPTS_ON' };
   }
   if ((lower.includes('hey netchat') || lower.includes('voice assistant') || lower.includes('wake word')) &&
-      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('stop'))) {
+    (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('stop'))) {
     return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
   }
 
@@ -236,8 +261,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
     return { type: 'CALL_CONTROL', action: 'MUTE_OFF' };
   }
   if ((lower.includes('camera') || lower.includes('video')) &&
-      (lower.includes('band') || lower.includes('off') || lower.includes('disable')) &&
-      !lower.includes('call')) {
+    (lower.includes('band') || lower.includes('off') || lower.includes('disable')) &&
+    !lower.includes('call')) {
     return { type: 'CALL_CONTROL', action: 'CAMERA_OFF' };
   }
   if (lower.includes('camera') && (lower.includes('on') || lower.includes('chalu') || lower.includes('enable'))) {
@@ -692,11 +717,11 @@ export class WebVoiceAssistantController {
     clearTimeout(this.hideTimer);
     clearTimeout(this.wakeRestartTimer);
     if (this.recStopFn) {
-      try { this.recStopFn(false); } catch {}
+      try { this.recStopFn(false); } catch { }
       this.recStopFn = null;
     }
     this.stopRecognition();
-    try { window.speechSynthesis?.cancel(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch { }
     this.mode = 'IDLE';
     this.isVisible = false;
     this.pendingDisambigCmd = null;
@@ -755,7 +780,7 @@ export class WebVoiceAssistantController {
     if (!this.isIncomingMode) return;
     this.isIncomingMode = false;
     this.stopRecognition();
-    try { window.speechSynthesis?.cancel(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch { }
     if (this.mode === 'INCOMING_CALL') {
       this.mode = 'IDLE';
       this.isVisible = false;
@@ -811,7 +836,7 @@ export class WebVoiceAssistantController {
         this.recognition.onerror = null;
         this.recognition.onend = null;
         this.recognition.abort();
-      } catch {}
+      } catch { }
       this.recognition = null;
     }
   }
@@ -819,7 +844,7 @@ export class WebVoiceAssistantController {
   startRecognition(targetMode) {
     if (!this.SpeechRecognitionCtor) return;
     this.stopRecognition();
-    try { window.speechSynthesis?.cancel(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch { }
     const rec = new this.SpeechRecognitionCtor();
     rec.lang = this.getRecognitionLang();
     rec.interimResults = true;
@@ -920,8 +945,8 @@ export class WebVoiceAssistantController {
       o.connect(g);
       o.start(now);
       o.stop(now + 0.18);
-      setTimeout(() => ctx.close().catch(() => {}), 260);
-    } catch {}
+      setTimeout(() => ctx.close().catch(() => { }), 260);
+    } catch { }
   }
 
   handleResult(targetMode, bestText, candidates) {
@@ -1091,29 +1116,24 @@ export class WebVoiceAssistantController {
     const primaryTranscript = candidates.find(Boolean) || bestRaw;
     this.transcript = primaryTranscript;
 
-    if (this.currentCallState && this.currentCallState !== 'NONE' && this.currentCallState !== 'IDLE') {
-      for (const c of candidates) {
-        const ctrl = parseConnectedCallControlPhrase(c);
-        if (ctrl) {
-          this.executeParsedWebCommand(c, { type: 'CALL_CONTROL', action: ctrl }, convs);
-          return;
-        }
+    // 1. Ultra-urgent 1-4 word live call control ONLY (pick-up, reject, cut, speaker, mute)
+    for (const c of candidates) {
+      const urgentCmd = parseUrgentWebCallControl(c, this.currentCallState);
+      if (urgentCmd) {
+        this.executeParsedWebCommand(c, urgentCmd, convs);
+        return;
       }
     }
 
-    const targetLang = extractTranslationLanguage(primaryTranscript);
-    const needsTranslation = Boolean(targetLang);
-    const isLocalAction = bestCmd.type !== 'UNKNOWN';
-    const isMemoryQuery = !isLocalAction && (
-      /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad\s+(?:hai|dilao)|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(primaryTranscript) ||
-      /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(primaryTranscript)
-    );
-    const isAutoPilotVoice = !isLocalAction && /\b(?:auto\s*-?\s*pilot|auto\s*-?\s*reply|busy\s+mode|class\s+mode|driving\s+mode)\b/i.test(primaryTranscript);
-    if (!needsTranslation && !isMemoryQuery && !isAutoPilotVoice && isLocalAction) {
+    // 2. Bare wake word only ("Hey Netchat") opens interactive command listening immediately
+    if (bestCmd.type === 'WAKE_ONLY') {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
 
+    // 3. Optional safety guard ONLY for translate-before-send commands
+    const targetLang = extractTranslationLanguage(primaryTranscript);
+    const needsTranslation = Boolean(targetLang);
     let aiHints = null;
     if (needsTranslation && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
       const matched = matchWebContact(bestCmd.contactQuery, convs);
@@ -1129,6 +1149,7 @@ export class WebVoiceAssistantController {
       };
     }
 
+    // 4. Route ALL online utterances straight to the Agentic AI Brain (zero regex traps!)
     this.mode = 'EXECUTING';
     this.isVisible = true;
     this.actionTitle = aiHints ? 'Translating & sending...' : 'Hey Netchat';
@@ -1150,10 +1171,13 @@ export class WebVoiceAssistantController {
         this.executeAiWebResult(aiResult, primaryTranscript, convs);
       }
     } else {
+      // Offline fallback ONLY when Worker / LLM is unreachable
       const strippedLow = stripWakeWord(primaryTranscript).toLowerCase();
       if ((strippedLow.includes('delete') || strippedLow.includes('unsend') || strippedLow.includes('hatao') || strippedLow.includes('mitao')) &&
-          (strippedLow.includes('message') || strippedLow.includes('msg'))) {
-        await this.executeDeleteLastWebMessage(null);
+        (strippedLow.includes('message') || strippedLow.includes('msg') || strippedLow.includes('sabke'))) {
+        const forAll = /\b(?:everyone|sabke)\b/i.test(strippedLow);
+        const dir = /\b(?:aaya|incoming|received)\b/i.test(strippedLow) ? 'INCOMING' : 'OUTGOING';
+        await this.executeDeleteLastWebMessage(null, '', { forEveryone: forAll, targetDirection: dir });
       } else {
         this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       }
@@ -1182,9 +1206,9 @@ export class WebVoiceAssistantController {
           text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
         }));
 
-    const wantMemSnippets = /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(transcript) ||
-        /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(transcript);
-      const memorySnippets = wantMemSnippets ? (this.cb.getMemorySnippets?.(transcript) || []) : [];
+      const memorySnippets = !aiHints && transcript.length > 6
+        ? (this.cb.getMemorySnippets?.(transcript) || []).slice(0, 40)
+        : [];
 
       const payloadObj = {
         transcript,
@@ -1211,7 +1235,7 @@ export class WebVoiceAssistantController {
       for (const endpoint of endpoints) {
         try {
           const controller = new AbortController();
-          const t = setTimeout(() => controller.abort(), 7500);
+          const t = setTimeout(() => controller.abort(), 8500);
           const res = await fetch(endpoint, {
             method: 'POST',
             signal: controller.signal,
@@ -1324,24 +1348,32 @@ export class WebVoiceAssistantController {
       return;
     }
 
-    if (intent === 'DELETE_LAST_MESSAGE') {
+    if (intent === 'DELETE_MESSAGE' || intent === 'DELETE_LAST_MESSAGE') {
       const target = this.resolveWebContactFromAi(result, convs, openConv);
-      this.executeDeleteLastWebMessage(target, result.spokenReply || '');
+      const forEveryone = result.deleteForEveryone === true;
+      const targetDirection = result.targetDirection || (forEveryone ? 'OUTGOING' : 'ANY');
+      this.executeDeleteLastWebMessage(target, result.spokenReply || '', { forEveryone, targetDirection });
       return;
     }
 
-    if (intent === 'NAVIGATE_TAB') {
-      const tab = String(result.tabName || 'CHATS').toUpperCase();
+    if (intent === 'NAVIGATE_SCREEN' || intent === 'NAVIGATE_TAB') {
+      const screen = String(result.screenTarget || result.tabName || 'CHATS').toUpperCase();
       const mapTab = {
         CALLS: 'CALLS',
         UPDATES: 'UPDATES',
         SETTINGS: 'SETTINGS',
+        PROFILE: 'PROFILE',
+        PROFILE_DP: 'PROFILE_DP',
+        PRIVACY_SETTINGS: 'PRIVACY_SETTINGS',
+        VOICE_SETTINGS: 'VOICE_SETTINGS',
+        STARRED_MESSAGES: 'STARRED_MESSAGES',
+        ARCHIVED_CHATS: 'ARCHIVED_CHATS',
         UNREAD: 'CHATS_UNREAD',
         GROUPS: 'CHATS_GROUPS',
         FAVORITES: 'CHATS_FAVORITES',
         BACK: 'GO_BACK',
         CHATS: 'CHATS_ALL',
-      }[tab] || 'CHATS_ALL';
+      }[screen] || 'CHATS_ALL';
       this.mode = 'EXECUTING';
       const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
       const speakMsg = result.spokenReply || fallbackLabel;
@@ -1357,17 +1389,35 @@ export class WebVoiceAssistantController {
     if (intent === 'TOGGLE_SETTING') {
       const key = String(result.settingKey || '').toLowerCase();
       const rawVal = result.settingValue;
+      const isOff = rawVal === false || String(rawVal).toLowerCase() === 'false' || String(rawVal).toLowerCase() === 'off';
+      const curSettings = this.cb.getSettings?.() || {};
       let action = null;
-      if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
+      if (key === 'dark_mode') {
+        const useDark = rawVal === undefined || rawVal === null ? curSettings.theme !== 'Dark Glass' : !isOff;
+        action = useDark ? 'THEME_DARK' : 'THEME_PASTEL';
+      } else if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
         const s = String(rawVal || '');
         if (/dark/i.test(s)) action = 'THEME_DARK';
         else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
         else if (/mint/i.test(s)) action = 'THEME_MINT';
         else action = 'THEME_PASTEL';
-      } else if (key.includes('read') || key.includes('receipt')) {
-        action = rawVal === false || rawVal === 'false' ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
-      } else if (key.includes('wake')) {
-        action = rawVal === false || rawVal === 'false' ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
+      } else if (key === 'read_receipts' || key.includes('read') || key.includes('receipt')) {
+        action = isOff ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
+      } else if (key === 'hey_netchat_wake' || key.includes('wake') || key.includes('hey_netchat')) {
+        action = isOff ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
+      } else if (key === 'caller_announce' || key.includes('announce')) {
+        action = isOff ? 'ANNOUNCE_CALLER_OFF' : 'ANNOUNCE_CALLER_ON';
+      } else if (key === 'call_voice_control') {
+        action = isOff ? 'CALL_VOICE_OFF' : 'CALL_VOICE_ON';
+      } else if (key === 'last_seen') {
+        const s = String(rawVal || '').toLowerCase();
+        if (s.includes('nobody') || isOff) action = 'LAST_SEEN_NOBODY';
+        else if (s.includes('contact')) action = 'LAST_SEEN_CONTACTS';
+        else action = 'LAST_SEEN_EVERYONE';
+      } else if (key === 'chat_smart_bar') {
+        action = isOff ? 'SMART_BAR_OFF' : 'SMART_BAR_ON';
+      } else if (key === 'auto_pilot') {
+        action = isOff ? 'AUTO_PILOT_OFF' : 'AUTO_PILOT_ON';
       }
       this.mode = 'EXECUTING';
       const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
@@ -1445,7 +1495,7 @@ export class WebVoiceAssistantController {
       return;
     }
 
-    if (intent === 'SET_AUTO_PILOT') {
+    if (intent === 'AUTO_PILOT_CONFIG' || intent === 'SET_AUTO_PILOT') {
       const enabled = result.autoPilotEnabled !== false;
       const mins = Number(result.durationMinutes ?? 60);
       const status = result.statusReason || 'Main abhi busy hoon';
@@ -1469,11 +1519,11 @@ export class WebVoiceAssistantController {
       const messageId = result.matchedMessageId || null;
       this.memoryAction = chatId
         ? {
-            chatId,
-            messageId,
-            contactName: target?.name || result.targetContactName || 'Chat',
-            snippet: result.matchedSnippet || '',
-          }
+          chatId,
+          messageId,
+          contactName: target?.name || result.targetContactName || 'Chat',
+          snippet: result.matchedSnippet || '',
+        }
         : null;
       this.mode = 'EXECUTING';
       this.actionTitle = 'AI Chat Memory';
@@ -1831,9 +1881,9 @@ export class WebVoiceAssistantController {
               recorder.stop();
             });
           }
-        } catch {}
+        } catch { }
         stream.getTracks().forEach((t) => t.stop());
-        if (ctx) ctx.close().catch(() => {});
+        if (ctx) ctx.close().catch(() => { });
 
         const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
         if (shouldSend && chunks.length > 0) {
