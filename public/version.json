@@ -1,11 +1,11 @@
 {
-  "versionName": "2.7.0",
-  "versionCode": 47,
+  "versionName": "2.7.1",
+  "versionCode": 48,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-07",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23316333,
-  "sha256": "15AEF4AFAAC77EB760E98E72025729C93A9DACD0570B9E303E085FAEA0D408AE",
-  "releaseNotes": "• Official Release v2.7.0 (Build 47)\n• Clean Home Chat List on Delete: Deleting messages for me or for everyone now immediately refreshes the parent chat preview from remaining messages or shows the clean tombstone\n• WhatsApp-Style Settings Categories: Redesigned Settings into a sleek Hub with 6 dedicated sub-screens (Account & Privacy, Chats & Appearance, AI Auto-Pilot, Hey Netchat Voice AI, Notifications & Sounds, Updates & About)\n• Cross-Platform DP Sync & Remove Photo: Removing your profile photo clears Firebase/SQLite and renders crisp colored letter-initial avatars without Gmail photo fallback\n• Conversational Multi-Turn AI Auto-Pilot + Return Briefing: Human-like multi-turn context replies, 4-hour / Until Turned Off durations, live countdown pill, and interactive AI Return Briefing sheet",
+  "apkSizeBytes": 23333295,
+  "sha256": "53CD6C4C76EE42065D50D3E9DD0C2A7333FC7C6E8F2D2CA188AE2908577C165F",
+  "releaseNotes": "• Official Release v2.7.1 (Build 48)\n• Live Sidebar Rail DP Sync: Bottom-left navigation rail avatar now syncs directly with your live profile photo across Android & Web\n• Contact Name Disambiguation Priority: Named contacts (\"Akshu Verma\") now strictly rank above email-only entries (\"vermaakshu813@gmail.com\")\n• WhatsApp-Style Contact Profile Screen: Tap any contact header or (i) button to view large DP, live Bio synced via Firestore, shared media/links, Audio/Video call, and Share Contact card\n• Unread Badge Auto-Clear: Opening or resuming a chat immediately resets unread badges in SQLite and Firestore even when Read Receipts are off\n• Chat Date Separator Pills: Dynamic Today, Yesterday, and full date (7 Dec 2026) dividers grouped by calendar day",
   "isMandatory": false
 }

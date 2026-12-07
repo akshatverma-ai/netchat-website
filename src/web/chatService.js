@@ -410,7 +410,7 @@ export async function deleteMessageForEveryone(chatId, msgId) {
         lastMessageText: '🚫 This message was deleted',
         updatedAt: now,
       });
-    } catch {}
+    } catch { }
   }
 }
 
@@ -445,6 +445,21 @@ export async function listBlockedPeerUsers(uid) {
 
 export async function markChatMessagesRead(chatId, messages, currentUid) {
   if (!chatId || !currentUid || !Array.isArray(messages)) return;
+  const maxCreatedAt = messages.reduce((mx, m) => Math.max(mx, Number(m?.createdAt || 0)), Date.now());
+  try {
+    const key = `nc_last_read_${currentUid}_${chatId}`;
+    const prev = Number(localStorage.getItem(key) || 0);
+    localStorage.setItem(key, String(Math.max(prev, maxCreatedAt)));
+  } catch { }
+  try {
+    await updateDoc(doc(db, 'chats', chatId), {
+      [`unreadCounts.${currentUid}`]: 0,
+      [`lastReadBy.${currentUid}`]: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  } catch {
+    // Parent chat may not exist yet
+  }
   const allowReadReceipts = getWebSettings(currentUid).readReceipts !== false;
   const unread = messages.filter(
     (m) => m.senderId !== currentUid && m.recipientId === currentUid && !(m.readBy || []).includes(currentUid)
@@ -621,6 +636,7 @@ export class NetchatWebStore {
             displayName: data.displayName || '',
             photoURL: data.useInitialsAvatar ? '' : (data.photoURL || ''),
             useInitialsAvatar: Boolean(data.useInitialsAvatar),
+            bio: data.bio || data.statusMessage || '',
             isOnline: Boolean(data.isOnline),
             lastSeen: tsToMillis(data.lastSeen),
           });
@@ -719,6 +735,14 @@ export class NetchatWebStore {
         });
 
         list.sort((a, b) => a.createdAt - b.createdAt);
+        if (this.activeChatId === chatId && document.visibilityState === 'visible' && list.length > 0) {
+          const latestTs = list[list.length - 1].createdAt || Date.now();
+          this.markLocalReadAt(chatId, latestTs);
+          updateDoc(doc(db, 'chats', chatId), {
+            [`unreadCounts.${this.uid}`]: 0,
+            [`lastReadBy.${this.uid}`]: Timestamp.now(),
+          }).catch(() => { });
+        }
         const isFirstSnapshot = !this.initialChatSnapshotsDone.has(chatId);
         if (isFirstSnapshot) {
           this.initialChatSnapshotsDone.add(chatId);
@@ -749,10 +773,29 @@ export class NetchatWebStore {
     this.chatMsgUnsubs.set(chatId, unsub);
   }
 
+  getLocalLastReadAt(chatId) {
+    try {
+      return Number(localStorage.getItem(`nc_last_read_${this.uid}_${chatId}`) || 0);
+    } catch {
+      return 0;
+    }
+  }
+
+  markLocalReadAt(chatId, tsMs) {
+    try {
+      const key = `nc_last_read_${this.uid}_${chatId}`;
+      const prev = Number(localStorage.getItem(key) || 0);
+      const next = Math.max(prev, Number(tsMs || Date.now()));
+      localStorage.setItem(key, String(next));
+    } catch { }
+  }
+
   setActiveChat(chatId) {
     this.activeChatId = chatId;
     if (chatId) {
       const msgs = this.messagesMap.get(chatId) || [];
+      const latestTs = msgs.length > 0 ? msgs[msgs.length - 1].createdAt : Date.now();
+      this.markLocalReadAt(chatId, latestTs);
       markChatMessagesRead(chatId, msgs, this.uid);
     }
     this.emit();
@@ -795,8 +838,9 @@ export class NetchatWebStore {
       const chatMeta = this.chatsMap.get(chatId);
       const msgs = this.messagesMap.get(chatId) || [];
       const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      const lastReadAt = this.getLocalLastReadAt(chatId);
       const unreadCount = msgs.filter(
-        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid)
+        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid) && (m.createdAt || 0) > lastReadAt
       ).length;
 
       convByChatId.set(chatId, {
@@ -805,6 +849,7 @@ export class NetchatWebStore {
         name: contact.contactName || profile?.displayName || contact.contactEmail || 'Netchat Contact',
         email: contact.contactEmail || '',
         photoURL: profile?.photoURL || '',
+        bio: profile?.bio || '',
         color: getContactColor(contact.contactName || peerUid),
         isSaved: true,
         isOnline: Boolean(profile?.isOnline),
@@ -825,8 +870,9 @@ export class NetchatWebStore {
       const msgs = this.messagesMap.get(chatId) || [];
       const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
       const inferredEmail = msgs.find((m) => m.senderId === peerUid && m.senderEmail)?.senderEmail || '';
+      const lastReadAt = this.getLocalLastReadAt(chatId);
       const unreadCount = msgs.filter(
-        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid)
+        (m) => m.senderId !== this.uid && m.recipientId === this.uid && !(m.readBy || []).includes(this.uid) && (m.createdAt || 0) > lastReadAt
       ).length;
 
       const displayName = profile?.displayName || inferredEmail || `Peer ${peerUid.slice(0, 6)}`;
@@ -836,6 +882,7 @@ export class NetchatWebStore {
         name: displayName,
         email: inferredEmail,
         photoURL: profile?.photoURL || '',
+        bio: profile?.bio || '',
         color: getContactColor(displayName || peerUid),
         isSaved: false,
         isOnline: Boolean(profile?.isOnline),

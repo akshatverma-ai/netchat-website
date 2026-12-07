@@ -4,6 +4,8 @@ import {
   signInWithGoogle,
   syncCurrentUserRegistration,
   getCurrentUserProfile,
+  observeCurrentUserProfile,
+  fetchPeerProfile,
   updateCurrentUserProfile,
   updatePresence,
   signOutUser,
@@ -44,6 +46,7 @@ import {
   clearAutoPilotLogs,
   getLastBriefingSeenMs,
   markAutoPilotBriefingSeen,
+  blockUser,
 } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
 
@@ -62,6 +65,7 @@ let typingUnsub = null;
 let typingTimeout = null;
 const handledAutoPilotMsgIds = new Set();
 let autoPilotTickerId = null;
+let profileDocUnsub = null;
 
 let appState = {
   activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
@@ -127,7 +131,7 @@ function formatDateLabel(ms) {
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function formatDuration(sec = 0) {
@@ -353,10 +357,12 @@ function renderWorkspaceSkeleton() {
                   <polyline points="15 18 9 12 15 6"/>
                 </svg>
               </button>
-              <div id="peerHeaderAvatar" class="nc-avatar" style="width:40px; height:40px; font-size:15px;"></div>
-              <div style="min-width:0;">
-                <div id="peerHeaderName" class="nc-me-name">Contact</div>
-                <div id="peerHeaderStatus" class="nc-peer-status">Offline</div>
+              <div id="peerHeaderProfileTrigger" style="display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer;">
+                <div id="peerHeaderAvatar" class="nc-avatar" style="width:40px; height:40px; font-size:15px;"></div>
+                <div style="min-width:0;">
+                  <div id="peerHeaderName" class="nc-me-name">Contact</div>
+                  <div id="peerHeaderStatus" class="nc-peer-status">Offline</div>
+                </div>
               </div>
             </div>
 
@@ -370,6 +376,11 @@ function renderWorkspaceSkeleton() {
               <button type="button" id="videoCallBtn" class="nc-icon-btn" title="Video Call">
                 <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                   <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                </svg>
+              </button>
+              <button type="button" id="peerInfoBtn" class="nc-icon-btn" title="Contact Info">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
                 </svg>
               </button>
             </div>
@@ -1542,6 +1553,8 @@ function bindWorkspaceEvents() {
 
   document.getElementById('voiceCallBtn')?.addEventListener('click', () => initiateWebRtcCall(false));
   document.getElementById('videoCallBtn')?.addEventListener('click', () => initiateWebRtcCall(true));
+  document.getElementById('peerHeaderProfileTrigger')?.addEventListener('click', () => openContactInfoModal(getActiveConversation()));
+  document.getElementById('peerInfoBtn')?.addEventListener('click', () => openContactInfoModal(getActiveConversation()));
   document.getElementById('acceptCallBtn')?.addEventListener('click', async () => {
     try {
       await callController?.acceptIncomingCall();
@@ -2147,6 +2160,79 @@ function openVideoLightbox(url, msg) {
     shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'video/mp4' }).catch(() => {});
   }
   modal.style.display = 'flex';
+}
+
+async function openContactInfoModal(conv) {
+  if (!conv) return;
+  const fresh = await fetchPeerProfile(conv.peerUid).catch(() => null);
+  const displayName = conv.name || fresh?.displayName || conv.email || 'Contact';
+  const bio = fresh?.bio || fresh?.statusMessage || conv.bio || 'Available on Netchat';
+  const photoURL = fresh?.useInitialsAvatar ? '' : (fresh?.photoURL || conv.photoURL || '');
+  const identity = conv.email || conv.peerUid || '';
+  const sharedMedia = (appState.messages || []).filter((m) => !m.deletedForEveryone && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(m.type));
+  const sharedLinks = (appState.messages || []).filter((m) => !m.deletedForEveryone && /https?:\/\/\S+/i.test(m.text || ''));
+  const shareCardText = `📇 Netchat Contact\nName: ${displayName}\nID / Email: ${identity}\nAbout: ${bio}`;
+
+  openAppModal(`
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;">
+      <div id="ciAvatarPreview" class="nc-avatar" style="width:88px;height:88px;font-size:32px;background:${escapeHtml(conv.color || 'var(--nc-purple)')};cursor:${photoURL ? 'pointer' : 'default'};">
+        ${photoURL ? `<img src="${escapeHtml(photoURL)}" alt="${escapeHtml(displayName)}">` : escapeHtml((displayName[0] || 'U').toUpperCase())}
+      </div>
+      <div style="font-size:19px;font-weight:800;color:var(--nc-text);">${escapeHtml(displayName)} ${conv.email ? '<span style="color:#06B6D4;" title="Verified">✓</span>' : ''}</div>
+      <div style="font-size:12.5px;color:var(--nc-purple);font-weight:600;">${escapeHtml(identity)}</div>
+      <div style="font-size:11.5px;color:${conv.isOnline ? 'var(--nc-green)' : 'var(--nc-text-dim)'};font-weight:600;">
+        ${conv.isOnline ? 'Online' : (conv.lastSeen ? `Last seen ${formatTime(conv.lastSeen)}` : 'Offline')}
+      </div>
+    </div>
+
+    <div style="margin-top:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+      <button type="button" id="ciVoiceCallBtn" class="nc-btn-secondary" style="height:38px;font-size:12px;color:var(--nc-purple);">Audio Call</button>
+      <button type="button" id="ciVideoCallBtn" class="nc-btn-secondary" style="height:38px;font-size:12px;color:#06B6D4;">Video Call</button>
+      <button type="button" id="ciShareBtn" class="nc-btn-secondary" style="height:38px;font-size:12px;color:#EC4899;">Share Contact</button>
+    </div>
+
+    <div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(139,92,246,0.06);">
+      <div style="font-size:10.5px;font-weight:700;letter-spacing:0.6px;color:var(--nc-purple);">ABOUT / BIO</div>
+      <div style="font-size:13.5px;font-weight:600;color:var(--nc-text);margin-top:4px;">${escapeHtml(bio)}</div>
+    </div>
+
+    <div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(248,250,252,0.9);border:1px solid rgba(226,232,240,0.8);">
+      <div style="font-size:11px;font-weight:700;color:var(--nc-text-dim);">SHARED MEDIA &amp; LINKS (${sharedMedia.length + sharedLinks.length})</div>
+      <div style="font-size:12px;color:var(--nc-text-dim);margin-top:4px;">${sharedMedia.length} media file(s), ${sharedLinks.length} link(s)</div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:8px;">
+      <button type="button" id="ciBlockBtn" class="nc-btn-secondary" style="color:var(--nc-error);">Block Contact</button>
+      <button type="button" id="closeAppModalBtn" class="nc-btn-primary" style="height:38px;">Close</button>
+    </div>
+  `);
+
+  document.getElementById('ciAvatarPreview')?.addEventListener('click', () => {
+    if (photoURL) {
+      closeAppModal();
+      openPhotoLightbox(photoURL, { fileName: displayName });
+    }
+  });
+  document.getElementById('ciVoiceCallBtn')?.addEventListener('click', () => {
+    closeAppModal();
+    initiateWebRtcCall(false);
+  });
+  document.getElementById('ciVideoCallBtn')?.addEventListener('click', () => {
+    closeAppModal();
+    initiateWebRtcCall(true);
+  });
+  document.getElementById('ciShareBtn')?.addEventListener('click', () => {
+    openForwardModal({ text: shareCardText, type: 'TEXT' });
+  });
+  document.getElementById('ciBlockBtn')?.addEventListener('click', async () => {
+    try {
+      await blockUser(conv.peerUid, { email: conv.email || '' });
+      closeAppModal();
+      showToast(`Blocked ${displayName}`);
+    } catch (e) {
+      showToast(e?.message || 'Could not block contact');
+    }
+  });
 }
 
 function openForwardModal(msg) {
@@ -2813,6 +2899,8 @@ window.addEventListener('beforeunload', () => {
 
     currentUser = user;
     if (!user) {
+      profileDocUnsub?.();
+      profileDocUnsub = null;
       userDocProfile = null;
       appState = {
         activeTab: 'chats',
@@ -2839,6 +2927,19 @@ window.addEventListener('beforeunload', () => {
 
     await syncCurrentUserRegistration(user);
     userDocProfile = await getCurrentUserProfile();
+    profileDocUnsub?.();
+    profileDocUnsub = observeCurrentUserProfile(user.uid, (nextProf) => {
+      if (!nextProf) return;
+      userDocProfile = nextProf;
+      const railBox = document.getElementById('railAvatarBox');
+      if (railBox) {
+        const effPhoto = nextProf.useInitialsAvatar ? '' : (nextProf.photoURL || '');
+        const disp = nextProf.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'N';
+        railBox.innerHTML = effPhoto
+          ? `<img src="${escapeHtml(effPhoto)}" alt="${escapeHtml(disp)}">`
+          : escapeHtml((disp[0] || 'N').toUpperCase());
+      }
+    });
     loadUserLocalState(user.uid);
     const loadedSettings = getWebSettings(user.uid);
     applyThemeAndFont(loadedSettings);

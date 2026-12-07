@@ -20,6 +20,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  onSnapshot,
   Timestamp,
 } from 'firebase/firestore';
 
@@ -314,12 +315,15 @@ export async function updateCurrentUserProfile(displayName, statusMessage) {
   await updateDoc(doc(db, 'users', user.uid), {
     displayName: cleanName,
     statusMessage: cleanStatus || 'Offline mesh ready',
+    bio: cleanStatus || 'Offline mesh ready',
     updatedAt: now,
   });
 
   try {
     await updateDoc(doc(db, 'public_profiles', user.uid), {
       displayName: cleanName,
+      statusMessage: cleanStatus || 'Offline mesh ready',
+      bio: cleanStatus || 'Offline mesh ready',
       lastSeen: now,
     });
   } catch {
@@ -375,4 +379,27 @@ export async function updateCurrentUserPhoto(photoUrl, hidePublicPhoto = false) 
     } catch {}
   }
   return safeUrl;
+}
+
+export function observeCurrentUserProfile(uid, onUpdate) {
+  if (!uid) return () => {};
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(snap.data() || null);
+      }
+    },
+    () => {}
+  );
+}
+
+export async function fetchPeerProfile(peerUid) {
+  if (!peerUid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'public_profiles', peerUid));
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;
+  }
 }

@@ -173,7 +173,7 @@ export function renderFullSettingsTab(host, ctx) {
           ${renderNavRow('cat_auto_pilot', 'AI Auto-Pilot', ap.enabled ? remLabel : (logs.length ? `${logs.length} summary card(s) in briefing` : 'Smart busy replies &amp; return briefing'), ap.enabled ? 'ON' : '›')}
           ${renderNavRow('cat_voice_ai', 'Hey Netchat Voice AI', settings.voiceWakeWordEnabled ? `Hands-free active • ${esc(settings.voiceAssistantLanguage)}` : 'Voice commands, caller announce &amp; call pick-up', '›')}
           ${renderNavRow('cat_notifications_sounds', 'Notifications &amp; Sounds', 'Tones, alerts, call ringtone, storage &amp; auto-download', '›')}
-          ${renderNavRow('cat_updates_about', 'Updates &amp; About', 'Installed v2.7.0 • Check latest APK &amp; fingerprint', '›')}
+          ${renderNavRow('cat_updates_about', 'Updates &amp; About', 'Installed v2.7.1 • Check latest APK &amp; fingerprint', '›')}
         </div>
 
         <button type="button" id="profileLogoutBtn" class="nc-btn-logout">
@@ -279,7 +279,7 @@ export function renderFullSettingsTab(host, ctx) {
       bodyHtml = `
         <div class="nc-glass-card nc-settings-group">
           <div class="nc-settings-sec-title">UPDATES &amp; ABOUT</div>
-          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.7.0 • Tap to check latest APK &amp; release', 'Check')}
+          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.7.1 • Tap to check latest APK &amp; release', 'Check')}
           <div class="nc-settings-row" style="cursor:default;">
             <div style="flex:1;">
               <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
@@ -301,7 +301,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>${esc(CATEGORY_TITLES[activeCategory] || 'Settings & Profile')}</h2>
           </div>
-          <span class="nc-verified-pill">v2.7.0</span>
+          <span class="nc-verified-pill">v2.7.1</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
