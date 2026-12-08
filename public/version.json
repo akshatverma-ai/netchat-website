@@ -1,11 +1,11 @@
 {
-  "versionName": "2.8.0",
-  "versionCode": 49,
+  "versionName": "2.9.0",
+  "versionCode": 50,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-08",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23382450,
-  "sha256": "757D94378129BC29A136D36948DCC3235E3A75E12E0C999F61770DCD529BC07B",
-  "releaseNotes": "• Official Release v2.8.0 (Build 49)\n• One-Shot Far-Field \"Hey Netchat\": Instant first-partial-frame trigger with AutomaticGainControl, NoiseSuppressor & multilingual phonetic matching (English, Hinglish & Hindi Devanagari) while never interrupting background videos or music\n• WhatsApp-Style Groups Across Android & Web: 2-step creation (member picker + Group DP & subject), pastel sender names in group bubbles, @mention autocomplete, Group Info with Admin badges, Make/Dismiss Admin, Remove Member, Add Members, Only Admins Can Send toggle & Copy/Share Invite Link\n• Cleaner Chats Screen: Removed Groups chip so Chats filter shows All, Unread, and Favorites\n• 60/120 FPS Smoothness & 0ms Cache Loads: SQLite/localStorage instant cache hydration while Firestore syncs on Dispatchers.IO, Coil hardware avatar pre-warming & stable LazyColumn keys",
+  "apkSizeBytes": 23398809,
+  "sha256": "FEC021941321188CAC77E4A05ED4840E43A7F5305AA8915D69133D3168DFF714",
+  "releaseNotes": "• Official Release v2.9.0 (Build 50)\n• AI Twin (Personal Digital Clone): Learns your exact respect level ('aap/ji' vs 'bhai/tu'), phrasing habits, and Hinglish rhythm per contact daily from local chat history\n• Strict Zero-Payment & Zero-Media Safety Guardrails: Hard-blocks money/UPI/OTP commitments and photo/video/file sending while triggering instant high-priority VIP Alert notifications\n• 1-Tap Live Take Over Banner: Tap Take Over or start typing in any chat to pause AI Twin immediately and resume seamlessly\n• Upgraded AI Twin Return Briefing: Displays tone used, VIP alerts, blocked payment/photo requests, and 1-tap suggested replies",
   "isMandatory": false
 }

@@ -61,6 +61,20 @@ import {
   setGroupOnlyAdminsCanSend,
   joinGroupByInviteCode,
 } from './groupService.js';
+import {
+  pauseAiTwinForChat,
+  resumeAiTwinForChat,
+  clearAllAiTwinPauses,
+  isAiTwinPausedForChat,
+  hasAiTwinRepliedInChat,
+  recordAiTwinReplyInChat,
+  onUserTypedInChat,
+  onUserSentManualMessage,
+  inspectWebSafetyTrigger,
+  buildWebSafeDeflection,
+  enforceWebTextOnlyReply,
+  learnContactPersona,
+} from './autoPilotService.js';
 
 const rootEl = document.getElementById('netchatWebRoot');
 const mediaPickerInput = document.getElementById('mediaPickerInput');
@@ -399,6 +413,8 @@ function renderWorkspaceSkeleton() {
             </div>
           </header>
 
+          <div id="aiTwinBanner" style="display:none; padding:6px 14px; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--nc-glass-border); background:rgba(139,92,246,0.10);"></div>
+
           <div id="messagesArea" class="nc-messages-area"></div>
 
           <div id="uploadBar" class="nc-upload-bar" style="display:none;">
@@ -678,15 +694,27 @@ function openAutoPilotBriefingModal() {
   const uid = currentUser.uid;
   const logs = getAutoPilotLogs(uid);
   const ap = getAutoPilotState(uid);
+  const vipCount = logs.filter((l) => l.isVipAlert).length;
   const cardsHtml = logs.length === 0
-    ? `<p style="font-size:13px;color:var(--nc-text-dim);margin:8px 0 14px;">${ap.enabled ? `Auto-Pilot is active (${escapeHtml(ap.status)}). Summaries of incoming chats will appear here.` : 'No handled messages in Auto-Pilot briefing yet.'}</p>`
-    : `<div style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;margin:10px 0 14px;">
+    ? `<p style="font-size:13px;color:var(--nc-text-dim);margin:8px 0 14px;">${ap.enabled ? `AI Twin is active (${escapeHtml(ap.status)}). Personalized per-contact summaries will appear here.` : 'No handled messages in AI Twin briefing yet.'}</p>`
+    : `<div style="display:flex;flex-direction:column;gap:10px;max-height:380px;overflow-y:auto;margin:10px 0 14px;">
         ${logs.slice(0, 15).map((entry, idx) => {
-          const prio = (entry.priority || 'MEDIUM').toUpperCase();
-          const prioBg = prio === 'URGENT' ? 'rgba(220,38,38,0.14)' : prio === 'HIGH' || prio === 'MEDIUM' ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.14)';
-          const prioFg = prio === 'URGENT' ? '#DC2626' : prio === 'HIGH' || prio === 'MEDIUM' ? '#D97706' : '#059669';
+          const isVip = Boolean(entry.isVipAlert);
+          const prio = isVip ? 'VIP ALERT' : (entry.priority || 'MEDIUM').toUpperCase();
+          const prioBg = isVip || prio === 'URGENT' || prio === 'HIGH' ? 'rgba(220,38,38,0.14)' : prio === 'MEDIUM' ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.14)';
+          const prioFg = isVip || prio === 'URGENT' || prio === 'HIGH' ? '#DC2626' : prio === 'MEDIUM' ? '#D97706' : '#059669';
+          const resp = String(entry.respectUsed || 'NEUTRAL').toUpperCase();
+          const toneLabel = resp === 'RESPECTFUL' ? 'Respectful (aap/ji)' : resp === 'CASUAL' ? 'Casual (bhai/tu)' : 'Warm Hinglish';
+          const vipNote = isVip
+            ? `<div style="font-size:11px;font-weight:700;color:#B91C1C;margin-top:4px;">⚠️ ${entry.vipReason === 'MEDIA_REQUEST' ? 'Photo / file request blocked — Take Over to send manually' : 'Payment / sensitive request — Take Over personally'}</div>`
+            : '';
+          const sugHtml = Array.isArray(entry.suggestedReplies) && entry.suggestedReplies.length
+            ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+                ${entry.suggestedReplies.slice(0, 2).map((chip) => `<button type="button" class="nc-voice-chip ap-quick-chip" data-ap-idx="${idx}" data-ap-reply="${escapeHtml(chip)}" style="font-size:11px;padding:3px 9px;">Send: ${escapeHtml(chip)}</button>`).join('')}
+              </div>`
+            : '';
           return `
-            <div style="padding:10px 12px;border-radius:12px;background:rgba(248,250,252,0.95);border:1px solid rgba(226,232,240,0.9);">
+            <div style="padding:10px 12px;border-radius:14px;background:${isVip ? 'rgba(254,242,242,0.95)' : 'rgba(248,250,252,0.95)'};border:1px solid ${isVip ? 'rgba(252,165,165,0.9)' : 'rgba(226,232,240,0.9)'};">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <strong style="font-size:13.5px;color:var(--nc-text);">${escapeHtml(entry.senderName || 'Friend')}</strong>
                 <div style="display:flex;align-items:center;gap:6px;">
@@ -694,10 +722,13 @@ function openAutoPilotBriefingModal() {
                   <span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px;background:${prioBg};color:${prioFg};">${escapeHtml(prio)}</span>
                 </div>
               </div>
+              <div style="font-size:10.5px;font-weight:700;color:var(--nc-purple);margin-top:2px;">Tone: ${escapeHtml(toneLabel)}</div>
+              ${vipNote}
               <div style="font-size:12.5px;font-weight:600;color:var(--nc-text);margin-top:4px;">${escapeHtml(entry.summaryTask || entry.incomingPreview || '')}</div>
-              <div style="font-size:11.5px;color:var(--nc-purple);margin-top:3px;">Replied: "${escapeHtml(entry.replySent || '')}"</div>
+              <div style="font-size:11.5px;color:var(--nc-purple);margin-top:3px;">Twin replied: "${escapeHtml(entry.replySent || '')}"</div>
+              ${sugHtml}
               <div style="display:flex;gap:8px;margin-top:8px;">
-                <button type="button" class="nc-btn-secondary ap-briefing-reply-btn" data-ap-idx="${idx}" style="height:26px;padding:0 10px;font-size:11px;color:var(--nc-purple);">Reply</button>
+                <button type="button" class="nc-btn-secondary ap-briefing-reply-btn" data-ap-idx="${idx}" style="height:26px;padding:0 10px;font-size:11px;color:var(--nc-purple);">${isVip ? 'Take Over & Reply' : 'Reply'}</button>
                 <button type="button" class="nc-btn-secondary ap-briefing-call-btn" data-ap-idx="${idx}" style="height:26px;padding:0 10px;font-size:11px;color:#059669;">Call</button>
               </div>
             </div>
@@ -706,14 +737,31 @@ function openAutoPilotBriefingModal() {
       </div>`;
 
   openAppModal(`
-    <h3 style="margin-bottom:2px;">✨ AI Auto-Pilot Briefing</h3>
-    <div style="font-size:12px;color:var(--nc-text-dim);">Handled ${logs.length} message${logs.length === 1 ? '' : 's'} while away</div>
+    <h3 style="margin-bottom:2px;">✨ AI Twin Return Briefing</h3>
+    <div style="font-size:12px;color:${vipCount > 0 ? '#DC2626' : 'var(--nc-text-dim)'};">Handled ${logs.length} message${logs.length === 1 ? '' : 's'} while away${vipCount > 0 ? ` • ${vipCount} VIP alert(s)` : ''}</div>
     ${cardsHtml}
     <div style="display:flex;justify-content:flex-end;gap:8px;">
       ${logs.length > 0 ? '<button type="button" id="clearBriefingBtn" class="nc-btn-secondary">Clear</button>' : ''}
       <button type="button" id="markBriefingSeenBtn" class="nc-btn-primary" style="height:38px;">Mark Reviewed</button>
     </div>
   `);
+
+  document.querySelectorAll('.ap-quick-chip').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const entry = logs[Number(btn.dataset.apIdx)];
+      const replyText = btn.dataset.apReply;
+      if (!entry?.chatId || !replyText) return;
+      onUserSentManualMessage(entry.chatId);
+      const conv = appState.conversations.find((c) => c.chatId === entry.chatId);
+      if (conv) {
+        await sendTextMessage({ chatId: conv.chatId, recipientUid: conv.peerUid, text: replyText }).catch(() => {});
+      }
+      markAutoPilotBriefingSeen(uid);
+      closeAppModal();
+      switchTab('chats');
+      openChatInUi(entry.chatId);
+    });
+  });
 
   document.querySelectorAll('.ap-briefing-reply-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1655,6 +1703,8 @@ function bindWorkspaceEvents() {
           senderName: myName,
         });
       } else {
+        onUserSentManualMessage(activeConv.chatId);
+        renderAiTwinBanner(activeConv);
         await sendTextMessage({
           chatId: activeConv.chatId,
           recipientUid: activeConv.peerUid,
@@ -1687,6 +1737,10 @@ function bindWorkspaceEvents() {
     const activeConv = getActiveConversation();
     if (activeConv) {
       if (!activeConv.isGroup) {
+        if (inputEl.value.trim().length > 0) {
+          onUserTypedInChat(activeConv.chatId);
+          renderAiTwinBanner(activeConv);
+        }
         setTypingStatus(activeConv.chatId, inputEl.value.trim().length > 0);
         clearTimeout(typingTimeout);
         typingTimeout = setTimeout(() => setTypingStatus(activeConv.chatId, false), 3000);
@@ -2352,6 +2406,43 @@ function renderReplyBanner() {
   document.getElementById('replyBannerText').textContent = appState.replyTo.text;
 }
 
+function renderAiTwinBanner(conv) {
+  const banner = document.getElementById('aiTwinBanner');
+  if (!banner) return;
+  if (!conv || conv.isGroup || !currentUser) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  const ap = getAutoPilotState(currentUser.uid);
+  const msgs = store?.messagesMap?.get(conv.chatId) || [];
+  const hasTwin = hasAiTwinRepliedInChat(conv.chatId) || msgs.some(
+    (m) => m.senderId === currentUser.uid && /^✨\s*(?:Auto-Pilot|AI Twin)/.test(m.text || '')
+  );
+  const paused = isAiTwinPausedForChat(conv.chatId);
+  if (!ap.enabled || (!hasTwin && paused)) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  banner.style.display = 'flex';
+  banner.innerHTML = paused
+    ? `<span style="font-size:12px;font-weight:600;color:var(--nc-text-dim);">🙋 You took over • AI Twin paused here</span>
+       <button type="button" id="aiTwinBannerActionBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;color:var(--nc-purple);">Resume Twin</button>`
+    : `<span style="font-size:12px;font-weight:700;color:var(--nc-purple);">✨ AI Twin is replying as you</span>
+       <button type="button" id="aiTwinBannerActionBtn" class="nc-btn-secondary" style="height:26px;padding:0 10px;font-size:11px;color:#DC2626;border-color:rgba(220,38,38,0.35);">Take Over</button>`;
+  document.getElementById('aiTwinBannerActionBtn')?.addEventListener('click', () => {
+    if (paused) {
+      resumeAiTwinForChat(conv.chatId);
+      showToast('AI Twin resumed for this chat');
+    } else {
+      pauseAiTwinForChat(conv.chatId);
+      showToast('You took over — AI Twin paused here');
+    }
+    renderAiTwinBanner(conv);
+  });
+}
+
 function renderActiveChatShell() {
   const welcomePane = document.getElementById('welcomePane');
   const chatShell = document.getElementById('activeChatShell');
@@ -2371,6 +2462,7 @@ function renderActiveChatShell() {
   if (composerRow) composerRow.style.display = isLocked ? 'none' : 'flex';
   if (lockedBanner) lockedBanner.style.display = isLocked ? 'block' : 'none';
   renderActiveChatHeader();
+  renderAiTwinBanner(conv);
   renderMessages();
 }
 
@@ -3668,7 +3760,8 @@ window.addEventListener('beforeunload', () => {
       },
       async (incomingMsg) => {
         if (!currentUser || !incomingMsg?.text) return;
-        if (/^✨\s*Auto-Pilot/i.test(incomingMsg.text)) return;
+        if (/^✨\s*(?:Auto-Pilot|AI Twin)/i.test(incomingMsg.text)) return;
+        if (isAiTwinPausedForChat(incomingMsg.chatId)) return;
         const ap = getAutoPilotState(currentUser.uid);
         if (!ap.enabled) return;
         const msgKey = incomingMsg.id || `${incomingMsg.chatId}_${incomingMsg.timestamp || Date.now()}`;
@@ -3682,7 +3775,10 @@ window.addEventListener('beforeunload', () => {
         const conv = (appState.conversations || []).find((c) => c.peerUid === incomingMsg.senderId || c.chatId === incomingMsg.chatId);
         const senderName = conv?.name || incomingMsg.senderEmail?.split('@')[0] || 'Friend';
         const myName = userDocProfile?.displayName || currentUser.displayName || currentUser.email?.split('@')[0] || 'User';
-        const threadMsgs = (store?.messagesMap?.get(incomingMsg.chatId) || [])
+        const allMsgs = store?.messagesMap?.get(incomingMsg.chatId) || [];
+        const contactPersona = learnContactPersona(incomingMsg.chatId, currentUser.uid, allMsgs);
+        const safetyCheck = inspectWebSafetyTrigger(incomingMsg.text);
+        const threadMsgs = allMsgs
           .filter((m) => !m.deletedForEveryone && m.text)
           .slice(-10)
           .map((m) => ({
@@ -3691,48 +3787,80 @@ window.addEventListener('beforeunload', () => {
           }));
 
         try {
-          const token = await currentUser.getIdToken();
-          const bodyStr = JSON.stringify({
-            userName: myName,
-            statusReason: ap.status,
-            incomingSenderName: senderName,
-            incomingMessage: incomingMsg.text.slice(0, 360),
-            conversationThread: threadMsgs,
-          });
           let replyText = '';
           let summaryTask = '';
-          let priority = 'MEDIUM';
+          let priority = safetyCheck.vipAlert ? 'HIGH' : 'MEDIUM';
           let suggestedAction = 'Reply';
-          for (const ep of [
-            'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/auto-pilot',
-            '/api/netchat-media/v1/ai/auto-pilot',
-          ]) {
-            try {
-              const r = await fetch(ep, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: bodyStr,
-              });
-              if (r.ok) {
-                const j = await r.json();
-                if (j?.replyText) {
-                  replyText = j.replyText;
-                  summaryTask = j.summaryTask || '';
-                  priority = j.priority || 'MEDIUM';
-                  suggestedAction = j.suggestedAction || 'Reply';
-                  break;
+          let isVipAlert = safetyCheck.vipAlert;
+          let vipReason = safetyCheck.vipReason;
+          let respectUsed = contactPersona.respectLevel || 'NEUTRAL';
+          let suggestedReplies = [];
+
+          if (safetyCheck.vipAlert) {
+            replyText = buildWebSafeDeflection(safetyCheck, contactPersona, senderName);
+            summaryTask = safetyCheck.isPayment
+              ? `⚠️ Payment/sensitive request from ${senderName}`
+              : `⚠️ Photo/file request from ${senderName}`;
+            suggestedReplies = safetyCheck.isPayment
+              ? ['Main khud dekh ke abhi batata hoon', 'Abhi call kar raha hoon']
+              : ['Abhi bhej raha hoon', 'Free hoke share karta hoon'];
+          } else {
+            const token = await currentUser.getIdToken();
+            const bodyStr = JSON.stringify({
+              userName: myName,
+              statusReason: ap.status,
+              incomingSenderName: senderName,
+              incomingMessage: incomingMsg.text.slice(0, 360),
+              conversationThread: threadMsgs,
+              contactPersona,
+            });
+            for (const ep of [
+              'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/auto-pilot',
+              '/api/netchat-media/v1/ai/auto-pilot',
+            ]) {
+              try {
+                const r = await fetch(ep, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                  body: bodyStr,
+                });
+                if (r.ok) {
+                  const j = await r.json();
+                  if (j?.replyText) {
+                    replyText = j.replyText;
+                    summaryTask = j.summaryTask || '';
+                    priority = j.priority || 'MEDIUM';
+                    suggestedAction = j.suggestedAction || 'Reply';
+                    if (j.vipAlert) {
+                      isVipAlert = true;
+                      vipReason = j.vipReason || 'OUTPUT_SAFETY_BLOCK';
+                    }
+                    respectUsed = j.respectUsed || respectUsed;
+                    suggestedReplies = Array.isArray(j.suggestedReplies) ? j.suggestedReplies : [];
+                    break;
+                  }
                 }
-              }
-            } catch {}
+              } catch {}
+            }
           }
-          if (!replyText) {
-            replyText = `Hi ${senderName}, ${myName} abhi unavailable hain (${ap.status}). Free hote hi jaldi reply karenge!`;
+
+          replyText = enforceWebTextOnlyReply(replyText, contactPersona, senderName);
+          if (isVipAlert) {
+            const vipMsg = vipReason === 'MEDIA_REQUEST'
+              ? `${senderName} ne photo/file ke liye poochha hai — Take Over karein`
+              : `${senderName} ne paise/OTP ke baare mein poochha hai — Take Over karein`;
+            showToast(`⚠️ VIP Alert: ${vipMsg}`);
+            if ('Notification' in window && Notification.permission === 'granted') {
+              try { new Notification(`⚠️ AI Twin VIP Alert • ${senderName}`, { body: vipMsg }); } catch {}
+            }
           }
+
           await sendTextMessage({
             chatId: incomingMsg.chatId,
             recipientUid: incomingMsg.senderId,
             text: `✨ Auto-Pilot • ${replyText}`,
           });
+          recordAiTwinReplyInChat(incomingMsg.chatId);
           appendAutoPilotLog(currentUser.uid, {
             chatId: incomingMsg.chatId,
             senderName,
@@ -3741,8 +3869,15 @@ window.addEventListener('beforeunload', () => {
             summaryTask: summaryTask || incomingMsg.text.slice(0, 80),
             priority,
             suggestedAction,
+            respectUsed,
+            isVipAlert,
+            vipReason,
+            suggestedReplies,
           });
-          showToast(`✨ Auto-Pilot replied to ${senderName}`);
+          if (!isVipAlert) showToast(`✨ AI Twin replied to ${senderName}`);
+          if (appState.activeChatId === incomingMsg.chatId) {
+            renderAiTwinBanner(getActiveConversation());
+          }
         } catch {}
       }
     );

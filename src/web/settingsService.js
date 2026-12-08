@@ -1,9 +1,10 @@
 import { doc, setDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
+import { clearAllAiTwinPauses } from './autoPilotService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.8.0';
-const CURRENT_APP_VERSION_CODE = 49;
+const CURRENT_APP_VERSION_NAME = '2.9.0';
+const CURRENT_APP_VERSION_CODE = 50;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy
@@ -117,6 +118,7 @@ export function activateAutoPilot(uid, { status, durationMinutes } = {}) {
   const mins = rawMins === 0 ? 0 : Math.max(1, Math.min(1440, rawMins));
   const cleanStatus = String(status || cur.autoPilotStatus || 'Main abhi busy hoon').trim().slice(0, 140);
   const untilMs = mins > 0 ? Date.now() + mins * 60_000 : 0;
+  clearAllAiTwinPauses();
   return saveWebSettings(uid, {
     autoPilotEnabled: true,
     autoPilotStatus: cleanStatus,
@@ -169,6 +171,10 @@ export function appendAutoPilotLog(uid, entry) {
     summaryTask: entry?.summaryTask || entry?.incomingPreview || '',
     priority: (entry?.priority || 'MEDIUM').toUpperCase(),
     suggestedAction: entry?.suggestedAction || 'Reply',
+    respectUsed: entry?.respectUsed || 'NEUTRAL',
+    isVipAlert: Boolean(entry?.isVipAlert),
+    vipReason: entry?.vipReason || '',
+    suggestedReplies: Array.isArray(entry?.suggestedReplies) ? entry.suggestedReplies : [],
   }, ...list].slice(0, 30);
   localStorage.setItem(autoPilotLogsKey(uid), JSON.stringify(next));
   return next;

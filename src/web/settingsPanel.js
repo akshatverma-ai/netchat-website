@@ -222,8 +222,8 @@ export function renderFullSettingsTab(host, ctx) {
         `).join('');
       bodyHtml = `
         <div class="nc-glass-card nc-settings-group">
-          <div class="nc-settings-sec-title">AI SMART AUTO-PILOT (HUMAN-LIKE MULTI-TURN)</div>
-          ${renderToggleRow('autoPilotToggle', 'AI Smart Auto-Pilot', remLabel, ap.enabled)}
+          <div class="nc-settings-sec-title">AI TWIN (PERSONAL DIGITAL CLONE)</div>
+          ${renderToggleRow('autoPilotToggle', 'AI Twin Auto-Pilot (Per-Contact Tone)', remLabel, ap.enabled)}
           <div style="padding:8px 16px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid rgba(15,23,42,0.05);">
             <label style="font-size:12px;font-weight:600;color:var(--nc-text-dim);">Your Current Status (used by AI for contextual replies)</label>
             <div style="display:flex;gap:8px;">
@@ -279,7 +279,7 @@ export function renderFullSettingsTab(host, ctx) {
       bodyHtml = `
         <div class="nc-glass-card nc-settings-group">
           <div class="nc-settings-sec-title">UPDATES &amp; ABOUT</div>
-          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.8.0 • Tap to check latest APK &amp; release', 'Check')}
+          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.9.0 • Tap to check latest APK &amp; release', 'Check')}
           <div class="nc-settings-row" style="cursor:default;">
             <div style="flex:1;">
               <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
@@ -301,7 +301,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>${esc(CATEGORY_TITLES[activeCategory] || 'Settings & Profile')}</h2>
           </div>
-          <span class="nc-verified-pill">v2.8.0</span>
+          <span class="nc-verified-pill">v2.9.0</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
