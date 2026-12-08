@@ -3761,6 +3761,7 @@ window.addEventListener('beforeunload', () => {
       async (incomingMsg) => {
         if (!currentUser || !incomingMsg?.text) return;
         if (/^✨\s*(?:Auto-Pilot|AI Twin)/i.test(incomingMsg.text)) return;
+        if (document.visibilityState === 'visible' && appState.activeChatId === incomingMsg.chatId) return;
         if (isAiTwinPausedForChat(incomingMsg.chatId)) return;
         const ap = getAutoPilotState(currentUser.uid);
         if (!ap.enabled) return;

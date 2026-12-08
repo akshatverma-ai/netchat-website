@@ -132,309 +132,231 @@ export function containsWakeWord(transcript = '') {
   return false;
 }
 
-export function stripWakeWord(transcript = '') {
-  const cleaned = normalizeVoiceText(transcript);
-  const lower = cleaned.toLowerCase();
-  for (const prefix of WAKE_PREFIXES) {
-    if (lower === prefix) return '';
-    if (lower.startsWith(`${prefix} `)) {
-      return cleaned.slice(prefix.length).replace(/^[\s,:-]+/, '').trim();
-    }
-    const idx = lower.indexOf(`${prefix} `);
-    if (idx >= 0 && idx <= 24) {
-      return cleaned.slice(idx + prefix.length).replace(/^[\s,:-]+/, '').trim();
-    }
-  }
-  const words = cleaned.split(' ').filter(Boolean);
-  if (words.length && similarity(words[0].toLowerCase(), 'netchat') >= 0.78) {
-    return words.slice(1).join(' ').replace(/^[\s,:-]+/, '').trim();
-  }
-  if (words.length >= 2 && similarity((words[0] + words[1]).toLowerCase(), 'netchat') >= 0.80) {
-    return words.slice(2).join(' ').replace(/^[\s,:-]+/, '').trim();
-  }
-  if (words.length >= 3 && ['hey', 'hi', 'ok'].includes(words[0].toLowerCase()) && similarity((words[1] + words[2]).toLowerCase(), 'netchat') >= 0.78) {
-    return words.slice(3).join(' ').replace(/^[\s,:-]+/, '').trim();
-  }
-  return cleaned;
-}
-
-export function parseIncomingCallPhrase(transcript = '') {
-  const stripped = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
-    .toLowerCase()
-    .replace(/[.,!?]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!stripped) return null;
-  if (REJECT_CALL_PHRASES.some((p) => stripped === p || stripped.includes(p))) return false;
-  if (ACCEPT_CALL_PHRASES.some((p) => stripped === p || stripped.includes(p))) return true;
-  return null;
-}
-
-export function extractTranslationLanguage(rawTranscript = '') {
-  const text = normalizeVoiceText(rawTranscript);
-  const low = text.toLowerCase();
-  if (/\b(?:in\s+english|english\s+(?:mein|me|main)|angrezi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+english)\b/i.test(low) ||
-    /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
-    return 'en';
-  }
-  if (/\b(?:in\s+hindi|hindi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+hindi)\b/i.test(low) ||
-    /हिंदी\s*(?:में)/.test(text)) {
-    return 'hi';
-  }
-  return null;
-}
-
-export function stripTranslationClauses(raw = '') {
-  return String(raw || '')
-    .replace(/\b(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b/gi, ' ')
-    .replace(/\b(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)|translate\s+(?:it\s+)?(?:to|in)\s+(?:english|hindi))\b/gi, ' ')
-    .replace(/(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function hasExplicitVoiceKeyword(text = '') {
-  const low = String(text || '').toLowerCase();
-  return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
-    || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
-}
-
-function cleanContact(raw = '') {
-  return raw
-    .trim()
-    .replace(/^(?:to|for|with)\s+/i, '')
-    .replace(/\s+(?:ko|को)$/i, '')
-    .replace(/^[\s,.:!?]+|[\s,.:!?]+$/g, '');
-}
-
-function cleanMsgBody(raw = '') {
-  let s = String(raw || '').trim();
-  const leadPatterns = [
-    /^(?:ye|yeh|ise|isse|isko|inko|unko|aisa)\s+(?:english\s+mein\s+|hindi\s+mein\s+)?(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|likh\s*de|bhejo|bhej\s*do|bhej\s*de|message\s+karo|msg\s+karo|send\s+karo)\b[,:\s]*/i,
-    /^(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b[,:\s]*/i,
-    /^(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|bolo|send\s*karo)\b[,:\s]*/i,
-    /^(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|bhejo|bhej\s*do|message\s+karo|msg\s+karo|karo)\s+(?:ki|की|कि|that|saying)\b[,:\s]*/i,
-    /^(?:ki|की|कि|that|saying)\b[,:\s]*/i,
-  ];
-  for (let pass = 0; pass < 5; pass++) {
-    const before = s;
-    for (const rx of leadPatterns) s = s.replace(rx, '').trim();
-    s = stripTranslationClauses(s);
-    s = s.replace(/^[\s,:-]+/, '').trim();
-    if (s === before) break;
-  }
-  return s;
-}
-
-export function parseBilingualVoiceCommand(rawTranscript = '') {
-  const trimmed = normalizeVoiceText(rawTranscript);
-  if (!trimmed) return { type: 'UNKNOWN', raw: rawTranscript };
-
-  const fullLower = trimmed.toLowerCase();
-  if ((fullLower.includes('hey netchat') || fullLower.includes('voice assistant') || fullLower.includes('wake word')) &&
-    (fullLower.includes('band') || fullLower.includes('off') || fullLower.includes('disable') || fullLower.includes('stop'))) {
-    return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
-  }
-
-  const hadWake = containsWakeWord(trimmed);
-  const body = stripWakeWord(trimmed);
-  if (!body) {
-    return hadWake ? { type: 'WAKE_ONLY' } : { type: 'UNKNOWN', raw: rawTranscript };
-  }
-
-  const lower = body.toLowerCase();
-
-  // 0. Voice Settings Control
-  if (lower.includes('dark theme') || lower.includes('dark mode') || lower.includes('डार्क थीम')) {
-    return { type: 'SETTING', action: 'THEME_DARK' };
-  }
-  if (lower.includes('pastel theme') || lower.includes('light theme') || lower.includes('pastel mode')) {
-    return { type: 'SETTING', action: 'THEME_PASTEL' };
-  }
-  if (lower.includes('lavender theme')) {
-    return { type: 'SETTING', action: 'THEME_LAVENDER' };
-  }
-  if (lower.includes('mint theme')) {
-    return { type: 'SETTING', action: 'THEME_MINT' };
-  }
-  if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
-    (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('hide'))) {
-    return { type: 'SETTING', action: 'READ_RECEIPTS_OFF' };
-  }
-  if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
-    (lower.includes('on') || lower.includes('enable') || lower.includes('chalu'))) {
-    return { type: 'SETTING', action: 'READ_RECEIPTS_ON' };
-  }
-  if ((lower.includes('hey netchat') || lower.includes('voice assistant') || lower.includes('wake word')) &&
-    (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('stop'))) {
-    return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
-  }
-
-  // 0b. Active Call Controls
-  if (['mute', 'mute karo', 'mic band karo', 'mute mic'].includes(lower)) {
-    return { type: 'CALL_CONTROL', action: 'MUTE_ON' };
-  }
-  if (['unmute', 'unmute karo', 'mic on karo', 'unmute mic'].includes(lower)) {
-    return { type: 'CALL_CONTROL', action: 'MUTE_OFF' };
-  }
-  if ((lower.includes('camera') || lower.includes('video')) &&
-    (lower.includes('band') || lower.includes('off') || lower.includes('disable')) &&
-    !lower.includes('call')) {
-    return { type: 'CALL_CONTROL', action: 'CAMERA_OFF' };
-  }
-  if (lower.includes('camera') && (lower.includes('on') || lower.includes('chalu') || lower.includes('enable'))) {
-    return { type: 'CALL_CONTROL', action: 'CAMERA_ON' };
-  }
-  if (['end call', 'hang up', 'disconnect', 'disconnect call', 'call cut karo', 'call cut', 'cut karo', 'call band karo', 'cut the call', 'call kaat do'].includes(lower)) {
-    return { type: 'CALL_CONTROL', action: 'END_CALL' };
-  }
-
-  // 0b2. Local Date, Time, Battery, Delete Last Message
-  if (/\b(?:date|tarikh|tareekh|taarik)\b/i.test(lower) && /\b(?:aaj|today|kya|what|kaun|current|batao)\b/i.test(lower)) {
-    return { type: 'LOCAL_DATE' };
-  }
-  if (/^(?:aaj\s+kaun\s*sa\s+din\s+hai|what\s+day\s+is\s+(?:it|today)|today\s+day)$/i.test(lower)) {
-    return { type: 'LOCAL_DATE' };
-  }
-  if (/\b(?:time|samay|baje|baja|clock)\b/i.test(lower) && /\b(?:kya|kitne|kitna|what|current|abhi|hua|batao)\b/i.test(lower)) {
-    return { type: 'LOCAL_TIME' };
-  }
-  if (/\b(?:battery|charging)\b/i.test(lower) && /\b(?:kitni|kitna|kya|percentage|percent|level|status|hai|check|how\s+much)\b/i.test(lower)) {
-    return { type: 'LOCAL_BATTERY' };
-  }
-  const hasDelVerb = lower.includes('delete') || lower.includes('unsend') || lower.includes('hata') || lower.includes('mitao') || lower.includes('remove') || lower.includes('wapas');
-  if (hasDelVerb) {
-    const forEveryone = /\b(?:everyone|sabke|sabhi|sab\s+ke|for\s+all|dono)\b/i.test(lower);
-    const hasDelTarget = forEveryone || lower.includes('message') || lower.includes('msg') || lower.includes('sent') || lower.includes('wala') || lower.includes('aaya') || lower.includes('bheja') || lower.includes('kiya') || lower.includes('last') || lower.includes('aakhri');
-    if (hasDelTarget) {
-      const targetDirection = /\b(?:aaya|received|incoming|mila|usne\s+bheja)\b/i.test(lower)
-        ? 'INCOMING'
-        : (forEveryone || /\b(?:bheja|kiya|mera|meri|sent|maine|outgoing)\b/i.test(lower))
-          ? 'OUTGOING'
-          : 'ANY';
-      const expFromTo = body.match(/^(?:delete|unsend|remove|undo|hatao|mitao)\s+(?:my\s+|last\s+|latest\s+)?(?:sent\s+)?(?:message|msg)\s+(?:to|for|in|from)\s+(.+)$/i);
-      const expPoss = body.match(/^([A-Za-z][A-Za-z0-9\s]{1,28}?)\s+(?:ko|ka|ki|ke)\s+(?:bheja\s+gaya\s+|last\s+|aakhri\s+|recent\s+)?(?:message|msg)\s+(?:delete|unsend|hatao|hata|mitao|remove)/i);
-      const rawCand = (expFromTo?.[1] || expPoss?.[1] || '').trim();
-      const delStop = new Set(['abhi', 'jo', 'maine', 'usne', 'use', 'usse', 'usko', 'ye', 'yeh', 'wo', 'woh', 'mera', 'meri', 'last', 'latest', 'recent', 'aakhri', 'bheja', 'aaya', 'kiya', 'wala', 'sabke', 'paas', 'liye', 'everyone', 'me', 'mein', 'se', 'hai', 'karo', 'kar', 'do', 'de', 'this', 'my', 'the', 'a']);
-      const kept = rawCand.split(/\s+/).filter((w) => w && !delStop.has(w.toLowerCase()));
-      return {
-        type: 'DELETE_LAST',
-        contactQuery: kept.length ? cleanContact(kept.join(' ')) : null,
-        forEveryone,
-        targetDirection,
-      };
-    }
-  }
-
-  // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
-  if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|kitne\s+unread\s+messages?\s+(?:hai|hain|aaye\s+hain)?|how\s+many\s+unread\s+messages?|kiska\s+message\s+(?:aaya|hai)|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
-    return { type: 'READ_UNREAD' };
-  }
-  const lastMsgPatterns = [
-    /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:kya\s+hai|sunao|padho|batao|read\s+karo|read)$/i,
-    /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:क्या\s+है|सुनाओ|पढ़ो|बताओ)$/,
-    /^(?:read|sunao|tell)\s+(.+?)(?:'s|s)?\s+(?:last|latest|new)\s+(?:message|msg)$/i,
-    /^read\s+(?:last\s+)?message\s+from\s+(.+)$/i,
-  ];
-  for (const re of lastMsgPatterns) {
-    const m = body.match(re);
-    if (m) {
-      const contactQuery = cleanContact(m[1]);
-      if (contactQuery && contactQuery.toLowerCase() !== 'unread') {
-        return { type: 'READ_CONTACT_LAST', contactQuery };
+  export function stripWakeWord(transcript = '') {
+    const cleaned = normalizeVoiceText(transcript);
+    const lower = cleaned.toLowerCase();
+    for (const prefix of WAKE_PREFIXES) {
+      if (lower === prefix) return '';
+      if (lower.startsWith(`${prefix} `)) {
+        return cleaned.slice(prefix.length).replace(/^[\s,:-]+/, '').trim();
+      }
+      const idx = lower.indexOf(`${prefix} `);
+      if (idx >= 0 && idx <= 24) {
+        return cleaned.slice(idx + prefix.length).replace(/^[\s,:-]+/, '').trim();
       }
     }
-  }
-  if (/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|kar\s+do|करो|दो)?$/i.test(lower)) {
-    return { type: 'PROMPT_REPLY' };
-  }
-  const replyMatch = body.match(/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|कि)?\s+(.+)$/i);
-  if (replyMatch) {
-    const messageBody = cleanMsgBody(replyMatch[1]);
-    if (messageBody) return { type: 'REPLY_LATEST', messageBody };
-  }
-
-  // 0d. Full App Navigation
-  if (['back', 'back jao', 'go back', 'wapas jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
-  if (['settings kholo', 'open settings', 'settings dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
-  if (['unread dikhao', 'show unread', 'unread kholo', 'unread chats'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
-  if (['groups kholo', 'open groups', 'show groups', 'groups dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
-  if (['favorites kholo', 'open favorites', 'show favorites', 'favorites dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
-  if (['chats kholo', 'open chats', 'all chats', 'home jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
-  if (['calls kholo', 'open calls', 'call history dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
-  // 0d. Full App Navigation (Action-First before any Q&A)
-  if (/^(?:go\s+back|back\s+(?:jao|ja|karo|chalo)|wapas\s+(?:jao|chalo)|peeche\s+jao|back)$/i.test(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
-  if (/^(?:(?:open|show|go\s+to)\s+(?:app\s+)?settings?|settings?\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|khol|dikhao|pe\s+jao)|setting\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
-  if (/^(?:(?:open|show|go\s+to)\s+(?:my\s+)?profile|profile\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao|screen\s+kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'PROFILE' };
-  if (/^(?:(?:show|open)\s+unread(?:\s+chats?)?|unread\s+(?:chats?\s+)?(?:dikhao|dikha|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
-  if (/^(?:(?:show|open)\s+groups?|groups?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
-  if (/^(?:(?:show|open)\s+favorites?|favorites?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
-  if (/^(?:(?:open|show|go\s+to)\s+(?:all\s+chats?|chats?|home(?:\s+screen)?)|(?:all\s+)?chats?\s+(?:kholo|open\s+karo|khol)|home\s+(?:screen\s+)?(?:pe\s+jao|jao|open\s+karo|kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
-  if (/^(?:(?:open|show)\s+calls?(?:\s+history)?|calls?\s+(?:tab\s+|history\s+)?(?:kholo|open\s+karo|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
-
-  const reservedNavWords = new Set(['settings', 'setting', 'profile', 'unread', 'groups', 'favorites', 'calls', 'updates', 'status', 'chats', 'home', 'home screen']);
-  const chatOpenPatterns = [
-    /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|khol\s+do|open\s+karo|dikhao|open)$/i,
-    /^(.+?)\s+(?:की|का)\s+चैट\s+(?:खोलो|दिखाओ)$/,
-    /^(?:open|show)\s+(.+?)(?:'s)?\s+chat$/i,
-    /^open\s+chat\s+(?:with\s+)?(.+)$/i,
-    /^(.+?)\s+(?:open\s+karo|kholo|khol\s+do)$/i,
-    /^(.+?)\s+(?:ki|ka|ke)\s+(?:chat|screen|profile)\s+(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar|dikhao|dikha|open)$/i,
-    /^(.+?)\s+(?:की|का)\s+(?:चैट|स्क्रीन)\s*(?:खोलो|खोल|दिखाओ|ओपन\s+करो)$/,
-    /^(.+?)\s+(?:ko)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|open)$/i,
-    /^(?:open|show)\s+(?:chat\s+(?:with\s+)?)?(.+?)(?:'s\s+chat|\s+chat|\s+screen)?$/i,
-    /^(.+?)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do)$/i,
-  ];
-  for (const re of chatOpenPatterns) {
-    const m = body.match(re);
-    if (m) {
-      const contactQuery = cleanContact(m[1]);
-      if (contactQuery) return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
-      if (contactQuery && !reservedNavWords.has(contactQuery.toLowerCase())) {
-        return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
-      }
+    const words = cleaned.split(' ').filter(Boolean);
+    if (words.length && similarity(words[0].toLowerCase(), 'netchat') >= 0.78) {
+      return words.slice(1).join(' ').replace(/^[\s,:-]+/, '').trim();
     }
+    if (words.length >= 2 && similarity((words[0] + words[1]).toLowerCase(), 'netchat') >= 0.80) {
+      return words.slice(2).join(' ').replace(/^[\s,:-]+/, '').trim();
+    }
+    if (words.length >= 3 && ['hey', 'hi', 'ok'].includes(words[0].toLowerCase()) && similarity((words[1] + words[2]).toLowerCase(), 'netchat') >= 0.78) {
+      return words.slice(3).join(' ').replace(/^[\s,:-]+/, '').trim();
+    }
+    return cleaned;
   }
 
-  // 1a. Spoken-Text-to-Voice-Note (TTS) — strictly requires explicit voice/audio/awaaz keyword
-  if (hasExplicitVoiceKeyword(body)) {
-    const ttsVoicePatterns = [
-      /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?(?:voice\s+(?:message\s+|msg\s+|note\s+)?(?:mein|me)|awaaz\s+mein|awaz\s+mein)\s+(?:bolo\s+|bol\s+do\s+|likho\s+|kaho\s+|ki\s+)?(.+?)(?:\s+(?:bhejo|bhej\s+do|send\s+karo|send))?$/i,
-      /^(.+?)\s+(?:ko|to)\s+(?:ek\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:bhejo|bhej\s+do|karo|send\s+karo)\s*(?:ki|that|saying|:)\s+(.+)$/i,
-      /^(.+?)\s+(?:को)\s+(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट)?\s*(?:में)\s*(?:बोलो|लिखो|कि)?\s*(.+?)(?:\s+(?:भेजो|भेज\s+दो))?$/,
-      /^(?:send|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+?)\s+(?:saying|that|with\s+text|:)\s+(.+)$/i,
+  export function parseIncomingCallPhrase(transcript = '') {
+    const stripped = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
+      .toLowerCase()
+      .replace(/[.,!?]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!stripped) return null;
+    if (REJECT_CALL_PHRASES.some((p) => stripped === p || stripped.includes(p))) return false;
+    if (ACCEPT_CALL_PHRASES.some((p) => stripped === p || stripped.includes(p))) return true;
+    return null;
+  }
+
+  export function extractTranslationLanguage(rawTranscript = '') {
+    const text = normalizeVoiceText(rawTranscript);
+    const low = text.toLowerCase();
+    if (/\b(?:in\s+english|english\s+(?:mein|me|main)|angrezi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+english)\b/i.test(low) ||
+      /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
+      return 'en';
+    }
+    if (/\b(?:in\s+hindi|hindi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+hindi)\b/i.test(low) ||
+      /हिंदी\s*(?:में)/.test(text)) {
+      return 'hi';
+    }
+    return null;
+  }
+
+  export function stripTranslationClauses(raw = '') {
+    return String(raw || '')
+      .replace(/\b(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b/gi, ' ')
+      .replace(/\b(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)|translate\s+(?:it\s+)?(?:to|in)\s+(?:english|hindi))\b/gi, ' ')
+      .replace(/(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function hasExplicitVoiceKeyword(text = '') {
+    const low = String(text || '').toLowerCase();
+    return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
+      || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
+  }
+
+  function cleanContact(raw = '') {
+    return raw
+      .trim()
+      .replace(/^(?:to|for|with)\s+/i, '')
+      .replace(/\s+(?:ko|को)$/i, '')
+      .replace(/^[\s,.:!?]+|[\s,.:!?]+$/g, '');
+  }
+
+  function cleanMsgBody(raw = '') {
+    let s = String(raw || '').trim();
+    const leadPatterns = [
+      /^(?:ye|yeh|ise|isse|isko|inko|unko|aisa)\s+(?:english\s+mein\s+|hindi\s+mein\s+)?(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|likh\s*de|bhejo|bhej\s*do|bhej\s*de|message\s+karo|msg\s+karo|send\s+karo)\b[,:\s]*/i,
+      /^(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b[,:\s]*/i,
+      /^(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|bolo|send\s*karo)\b[,:\s]*/i,
+      /^(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|bhejo|bhej\s*do|message\s+karo|msg\s+karo|karo)\s+(?:ki|की|कि|that|saying)\b[,:\s]*/i,
+      /^(?:ki|की|कि|that|saying)\b[,:\s]*/i,
     ];
-    for (const re of ttsVoicePatterns) {
+    for (let pass = 0; pass < 5; pass++) {
+      const before = s;
+      for (const rx of leadPatterns) s = s.replace(rx, '').trim();
+      s = stripTranslationClauses(s);
+      s = s.replace(/^[\s,:-]+/, '').trim();
+      if (s === before) break;
+    }
+    return s;
+  }
+
+  export function parseBilingualVoiceCommand(rawTranscript = '') {
+    const trimmed = normalizeVoiceText(rawTranscript);
+    if (!trimmed) return { type: 'UNKNOWN', raw: rawTranscript };
+
+    const fullLower = trimmed.toLowerCase();
+    if ((fullLower.includes('hey netchat') || fullLower.includes('voice assistant') || fullLower.includes('wake word')) &&
+      (fullLower.includes('band') || fullLower.includes('off') || fullLower.includes('disable') || fullLower.includes('stop'))) {
+      return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
+    }
+
+    const hadWake = containsWakeWord(trimmed);
+    const body = stripWakeWord(trimmed);
+    if (!body) {
+      return hadWake ? { type: 'WAKE_ONLY' } : { type: 'UNKNOWN', raw: rawTranscript };
+    }
+
+    const lower = body.toLowerCase();
+
+    // 0. Voice Settings Control
+    if (lower.includes('dark theme') || lower.includes('dark mode') || lower.includes('डार्क थीम')) {
+      return { type: 'SETTING', action: 'THEME_DARK' };
+    }
+    if (lower.includes('pastel theme') || lower.includes('light theme') || lower.includes('pastel mode')) {
+      return { type: 'SETTING', action: 'THEME_PASTEL' };
+    }
+    if (lower.includes('lavender theme')) {
+      return { type: 'SETTING', action: 'THEME_LAVENDER' };
+    }
+    if (lower.includes('mint theme')) {
+      return { type: 'SETTING', action: 'THEME_MINT' };
+    }
+    if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('hide'))) {
+      return { type: 'SETTING', action: 'READ_RECEIPTS_OFF' };
+    }
+    if ((lower.includes('blue tick') || lower.includes('read receipt')) &&
+      (lower.includes('on') || lower.includes('enable') || lower.includes('chalu'))) {
+      return { type: 'SETTING', action: 'READ_RECEIPTS_ON' };
+    }
+    if ((lower.includes('hey netchat') || lower.includes('voice assistant') || lower.includes('wake word')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable') || lower.includes('stop'))) {
+      return { type: 'SETTING', action: 'WAKE_WORD_OFF' };
+    }
+
+    // 0b. Active Call Controls
+    if (['mute', 'mute karo', 'mic band karo', 'mute mic'].includes(lower)) {
+      return { type: 'CALL_CONTROL', action: 'MUTE_ON' };
+    }
+    if (['unmute', 'unmute karo', 'mic on karo', 'unmute mic'].includes(lower)) {
+      return { type: 'CALL_CONTROL', action: 'MUTE_OFF' };
+    }
+    if ((lower.includes('camera') || lower.includes('video')) &&
+      (lower.includes('band') || lower.includes('off') || lower.includes('disable')) &&
+      !lower.includes('call')) {
+      return { type: 'CALL_CONTROL', action: 'CAMERA_OFF' };
+    }
+    if (lower.includes('camera') && (lower.includes('on') || lower.includes('chalu') || lower.includes('enable'))) {
+      return { type: 'CALL_CONTROL', action: 'CAMERA_ON' };
+    }
+    if (['end call', 'hang up', 'disconnect', 'disconnect call', 'call cut karo', 'call cut', 'cut karo', 'call band karo', 'cut the call', 'call kaat do'].includes(lower)) {
+      return { type: 'CALL_CONTROL', action: 'END_CALL' };
+    }
+
+    // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
+    if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|kitne\s+unread\s+messages?\s+(?:hai|hain|aaye\s+hain)?|how\s+many\s+unread\s+messages?|kiska\s+message\s+(?:aaya|hai)|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
+      return { type: 'READ_UNREAD' };
+    }
+    const lastMsgPatterns = [
+      /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:kya\s+hai|sunao|padho|batao|read\s+karo|read)$/i,
+      /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:क्या\s+है|सुनाओ|पढ़ो|बताओ)$/,
+      /^(?:read|sunao|tell)\s+(.+?)(?:'s|s)?\s+(?:last|latest|new)\s+(?:message|msg)$/i,
+      /^read\s+(?:last\s+)?message\s+from\s+(.+)$/i,
+    ];
+    for (const re of lastMsgPatterns) {
       const m = body.match(re);
       if (m) {
         const contactQuery = cleanContact(m[1]);
-        let spokenText = (m[2] || '').trim();
-        if (/record/i.test(spokenText)) continue;
-        spokenText = cleanMsgBody(spokenText.replace(/\s+(?:bhejo|bhej\s+do|send\s+karo|भेजो)$/i, ''));
-        if (contactQuery && spokenText) return { type: 'SEND_TTS_VOICE', contactQuery, spokenText };
+        if (contactQuery && contactQuery.toLowerCase() !== 'unread') {
+          return { type: 'READ_CONTACT_LAST', contactQuery };
+        }
       }
     }
+    if (/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|kar\s+do|करो|दो)?$/i.test(lower)) {
+      return { type: 'PROMPT_REPLY' };
+    }
+    const replyMatch = body.match(/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|कि)?\s+(.+)$/i);
+    if (replyMatch) {
+      const messageBody = cleanMsgBody(replyMatch[1]);
+      if (messageBody) return { type: 'REPLY_LATEST', messageBody };
+    }
 
-    // 1b. Live Mic Voice Note Recording
-    const voicePatterns = [
-      /^(.+?)\s+(?:ko|to|ke\s+liye)\s+(?:ek\s+)?voice\s+(?:message|msg|note|memo|recording)\s+(?:record\s+karke\s+)?(?:bhejo|bhej\s+do|karo|send\s+karo|send|record\s+karo)(?:\s+.*)?$/i,
-      /^(.+?)\s+(?:को|के\s+लिए)\s+(?:एक\s+)?(?:वॉइस|आवाज|ऑडियो)\s*(?:मैसेज|नोट|संदेश)\s*(?:रिकॉर्ड\s+करके\s+)?(?:भेजो|भेज\s+दो|करो)?(?:\s+.*)?$/,
-      /^(?:send|record|leave)\s+(?:a\s+)?(?:voice\s+(?:message|msg|note|memo)|audio\s+message)\s+(?:to|for)\s+(.+)$/i,
-      /^(?:voice\s+(?:message|msg|note)|audio\s+message)\s+(?:to\s+|for\s+)?(.+)$/i,
+    // 0d. Full App Navigation
+    if (['back', 'back jao', 'go back', 'wapas jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
+    if (['settings kholo', 'open settings', 'settings dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
+    if (['unread dikhao', 'show unread', 'unread kholo', 'unread chats'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
+    if (['groups kholo', 'open groups', 'show groups', 'groups dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
+    if (['favorites kholo', 'open favorites', 'show favorites', 'favorites dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
+    if (['chats kholo', 'open chats', 'all chats', 'home jao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
+    if (['calls kholo', 'open calls', 'call history dikhao'].includes(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
+    // 0d. Full App Navigation (Action-First before any Q&A)
+    if (/^(?:go\s+back|back\s+(?:jao|ja|karo|chalo)|wapas\s+(?:jao|chalo)|peeche\s+jao|back)$/i.test(lower)) return { type: 'NAVIGATE', dest: 'GO_BACK' };
+    if (/^(?:(?:open|show|go\s+to)\s+(?:app\s+)?settings?|settings?\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|khol|dikhao|pe\s+jao)|setting\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'SETTINGS' };
+    if (/^(?:(?:open|show|go\s+to)\s+(?:my\s+)?profile|profile\s+(?:open\s+karo|kholo|khol\s+do|khol|dikhao|screen\s+kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'PROFILE' };
+    if (/^(?:(?:show|open)\s+unread(?:\s+chats?)?|unread\s+(?:chats?\s+)?(?:dikhao|dikha|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_UNREAD' };
+    if (/^(?:(?:show|open)\s+groups?|groups?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_GROUPS' };
+    if (/^(?:(?:show|open)\s+favorites?|favorites?\s+(?:dikhao|kholo|open\s+karo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_FAVORITES' };
+    if (/^(?:(?:open|show|go\s+to)\s+(?:all\s+chats?|chats?|home(?:\s+screen)?)|(?:all\s+)?chats?\s+(?:kholo|open\s+karo|khol)|home\s+(?:screen\s+)?(?:pe\s+jao|jao|open\s+karo|kholo))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CHATS_ALL' };
+    if (/^(?:(?:open|show)\s+calls?(?:\s+history)?|calls?\s+(?:tab\s+|history\s+)?(?:kholo|open\s+karo|dikhao))$/i.test(lower)) return { type: 'NAVIGATE', dest: 'CALLS' };
+
+    const reservedNavWords = new Set(['settings', 'setting', 'profile', 'unread', 'groups', 'favorites', 'calls', 'updates', 'status', 'chats', 'home', 'home screen']);
+    const chatOpenPatterns = [
+      /^(.+?)\s+(?:ki|ka|ke)\s+(?:chat|screen|profile)\s+(?:kholo|kholna|khol\s+do|khol\s+dena|khol|open\s+karo|open\s+karna|open\s+kar|dikhao|dikhana|dikha|open)$/i,
+      /^(.+?)\s+(?:की|का)\s+(?:चैट|स्क्रीन)\s*(?:खोलो|खोलना|खोल|दिखाओ|ओपन\s+करो|ओपन\s+करना)$/,
+      /^(.+?)\s+(?:ko)\s+(?:open\s+karo|open\s+karna|open\s+kar|kholo|kholna|khol\s+do|open)$/i,
+      /^(?:open|show)\s+(?:chat\s+(?:with\s+)?)?(.+?)(?:'s\s+chat|\s+chat|\s+screen)?$/i,
+      /^(.+?)\s+(?:open\s+karo|open\s+karna|open\s+kar|kholo|kholna|khol\s+do)$/i,
     ];
-    for (const re of voicePatterns) {
+    for (const re of chatOpenPatterns) {
       const m = body.match(re);
       if (m) {
         const contactQuery = cleanContact(m[1]);
-        if (contactQuery) return { type: 'SEND_VOICE', contactQuery };
+        if (contactQuery && !reservedNavWords.has(contactQuery.toLowerCase())) {
+          return { type: 'NAVIGATE', dest: 'OPEN_CHAT', contactQuery };
+        }
       }
     }
-  }
 
   // 2. Video Call
   const videoPatterns = [
-    /^(.+?)\s+(?:ko|par|pe)\s+video\s+call\s*(?:karo|kar|lagao|laga\s+do|laga\s+de|laga|milao|mila\s+do|start\s+karo|kar\s+do)?$/i,
-    /^(.+?)\s+(?:को|पर)\s+(?:वीडियो|विडिओ)\s*(?:कॉल|फोन)\s*(?:लगाओ|लगा|करो|कर|मिलाओ)?$/,
+    /^(.+?)\s+(?:ko|ka|par|pe)\s+video\s+call\s*(?:karo|karna|krna|kar|lagao|lagana|laga\s+do|laga\s+dena|laga\s+de|laga|milao|milana|mila\s+do|start\s+karo|kar\s+do|kar\s+dena)?$/i,
+    /^(.+?)\s+(?:को|का|पर)\s+(?:वीडियो|विडिओ)\s*(?:कॉल|फोन)\s*(?:लगाओ|लगाना|लगा|करो|करना|कर|मिलाओ)?$/,
     /^(?:start\s+|make\s+|place\s+|do\s+)?(?:a\s+)?video\s+call\s+(?:to|with|on\s+netchat\s+(?:to|with)|par)?\s*(.+?)(?:\s+on\s+netchat)?$/i,
     /^video\s+call\s+(.+)$/i,
   ];
@@ -448,8 +370,8 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   // 3. Audio Call
   const audioPatterns = [
-    /^(.+?)\s+(?:ko|par|pe)\s+(?:voice\s+|audio\s+)?(?:call|phone|ring)\s*(?:lagao|laga\s+do|laga\s+de|laga|karo|kar|milao|mila\s+do|kar\s+do)?$/i,
-    /^(.+?)\s+(?:को|पर)\s+(?:वॉइस\s+|ऑडियो\s+)?(?:कॉल|फोन)\s*(?:लगाओ|लगा|करो|कर|मिलाओ)?$/,
+    /^(.+?)\s+(?:ko|ka|par|pe)\s+(?:voice\s+|audio\s+)?(?:call|phone|ring)\s*(?:lagao|lagana|laga\s+do|laga\s+dena|laga\s+de|laga|karo|karna|krna|kar|milao|milana|mila\s+do|kar\s+do|kar\s+dena)?$/i,
+    /^(.+?)\s+(?:को|का|पर)\s+(?:वॉइस\s+|ऑडियो\s+)?(?:कॉल|फोन)\s*(?:लगाओ|लगाना|लगा|करो|करना|कर|मिलाओ)?$/,
     /^(?:start\s+|make\s+|place\s+)?(?:a\s+|an\s+)?(?:voice|audio)\s+call\s+(?:to|with)\s+(.+?)(?:\s+on\s+netchat)?$/i,
     /^(?:call|phone|ring)\s+(.+?)(?:\s+on\s+netchat)?$/i,
   ];
@@ -463,81 +385,81 @@ export function parseBilingualVoiceCommand(rawTranscript = '') {
 
   // 4. Text Message (check missing-body prompt FIRST so "Rahul ko message karo" doesn't treat "karo" as body)
   const promptMsgPatterns = [
-    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likh|batao|bta|bata|bhejo|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?$/i,
-    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|बोलो)\s*(?:करो|कर|भेजो|दो|दे)?$/,
+    /^(.+?)\s+(?:ko|to)\s+(?:message|msg|text|whatsapp|netchat|likho|likhna|likh|batao|bta|bata|bhejo|bhejna|bol|bolna)\s*(?:karo|karna|krna|kar|bhejo|bhejna|bhej|do|de|dena|kar\s+do|kar\s+dena|kar\s+de|send\s+karo)?$/i,
+    /^(.+?)\s+(?:को)\s+(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिखना|बोलो|बोलना)\s*(?:करो|करना|कर|भेजो|भेजना|दो|दे)?$/,
     /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg)\s+(.+)$/i,
   ];
-  const hasSep = /\s+(?:ki|saying|that|की|कि)\s+/i.test(body);
-  if (!hasSep) {
-    for (let i = 0; i < promptMsgPatterns.length; i++) {
-      const m = body.match(promptMsgPatterns[i]);
-      if (m) {
-        const candidate = cleanContact(m[1]);
-        if (candidate && (i < 2 || candidate.split(/\s+/).length <= 2)) {
-          return { type: 'PROMPT_MESSAGE_BODY', contactQuery: candidate };
+    const hasSep = /\s+(?:ki|saying|that|की|कि)\s+/i.test(body);
+    if (!hasSep) {
+      for (let i = 0; i < promptMsgPatterns.length; i++) {
+        const m = body.match(promptMsgPatterns[i]);
+        if (m) {
+          const candidate = cleanContact(m[1]);
+          if (candidate && (i < 2 || candidate.split(/\s+/).length <= 2)) {
+            return { type: 'PROMPT_MESSAGE_BODY', contactQuery: candidate };
+          }
         }
       }
     }
-  }
 
-  const textEntries = [
-    // Order A: "<Contact> ko [ye] [Hindi mein] [daal ke] message/bolo/bhejo karo [ki] <body...>"
-    { re: /^(.+?)\s+(?:ko|to)\s+(?:(?:ye|yeh)\s+)?(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s+)?(?:(?:daal|dal|translate|likh|bol|kar)\s+k[ae]r?(?:ke)?\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s*do|bhej\s*de|bolo|bol\s*do|bol\s*de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s*)?(?:ki|that|saying|boldo|:)?\s+(.+)$/i, swap: false },
-    { re: /^(.+?)\s+(?:को)\s+(?:यह\s+|ये\s+)?(?:(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)\s*)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोलो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/, swap: false },
-    // Order B (Hindi SOV): "<Contact> ko <body...> message karo [Hindi mein]"
-    { re: /^(.+?)\s+(?:ko|to)\s+(.+?)\s+(?:ka\s+|ki\s+|ek\s+)?(?:message|msg|text|whatsapp|netchat)\s*(?:karo|kar\s+do|kar\s+de|bhejo|bhej\s+do|bhej\s+de|likho|likh\s+do|send\s+karo|send)(?:\s+(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)(?:\s+(?:mein|me|main))?))?$/i, swap: false },
-    { re: /^(.+?)\s+(?:को)\s+(.+?)\s+(?:का\s+|की\s+|एक\s+)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|कर\s+दो|भेजो|भेज\s+दो|लिखो)(?:\s+(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?)?$/, swap: false },
-    // English patterns
-    { re: /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i, swap: false },
-    { re: /^(?:send|text|message|msg)\s+(.+?)\s+to\s+(.+?)(?:\s+(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)))?$/i, swap: true },
-    { re: /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i, swap: false },
-  ];
-  for (const { re, swap } of textEntries) {
-    const m = body.match(re);
-    if (m) {
-      const contactQuery = cleanContact(stripTranslationClauses(swap ? m[2] : m[1]));
-      const messageBody = cleanMsgBody(stripTranslationClauses(swap ? m[1] : m[2]));
-      if (contactQuery && messageBody) return { type: 'SEND_TEXT', contactQuery, messageBody };
+    const textEntries = [
+      // Order A: "<Contact> ko [ye] [Hindi mein] [daal ke] message/bolo/bhejo karo [ki] <body...>"
+      { re: /^(.+?)\s+(?:ko|to)\s+(?:(?:ye|yeh)\s+)?(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s+)?(?:(?:daal|dal|translate|likh|bol|kar)\s+k[ae]r?(?:ke)?\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s*do|bhej\s*de|bolo|bol\s*do|bol\s*de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s*)?(?:ki|that|saying|boldo|:)?\s+(.+)$/i, swap: false },
+      { re: /^(.+?)\s+(?:को)\s+(?:यह\s+|ये\s+)?(?:(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)\s*)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोलो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/, swap: false },
+      // Order B (Hindi SOV): "<Contact> ko <body...> message karo [Hindi mein]"
+      { re: /^(.+?)\s+(?:ko|to)\s+(.+?)\s+(?:ka\s+|ki\s+|ek\s+)?(?:message|msg|text|whatsapp|netchat)\s*(?:karo|kar\s+do|kar\s+de|bhejo|bhej\s+do|bhej\s+de|likho|likh\s+do|send\s+karo|send)(?:\s+(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)(?:\s+(?:mein|me|main))?))?$/i, swap: false },
+      { re: /^(.+?)\s+(?:को)\s+(.+?)\s+(?:का\s+|की\s+|एक\s+)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|कर\s+दो|भेजो|भेज\s+दो|लिखो)(?:\s+(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?)?$/, swap: false },
+      // English patterns
+      { re: /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i, swap: false },
+      { re: /^(?:send|text|message|msg)\s+(.+?)\s+to\s+(.+?)(?:\s+(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)))?$/i, swap: true },
+      { re: /^(?:send\s+(?:a\s+)?(?:message|msg|text)\s+to|message|text)\s+([^\s]+)\s+(.+)$/i, swap: false },
+    ];
+    for (const { re, swap } of textEntries) {
+      const m = body.match(re);
+      if (m) {
+        const contactQuery = cleanContact(stripTranslationClauses(swap ? m[2] : m[1]));
+        const messageBody = cleanMsgBody(stripTranslationClauses(swap ? m[1] : m[2]));
+        if (contactQuery && messageBody) return { type: 'SEND_TEXT', contactQuery, messageBody };
+      }
     }
+
+    return { type: 'UNKNOWN', raw: rawTranscript };
   }
 
-  return { type: 'UNKNOWN', raw: rawTranscript };
-}
-
-function similarity(a, b) {
-  if (a === b) return 1;
-  if (!a || !b) return 0;
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  const curr = new Array(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+  function similarity(a, b) {
+    if (a === b) return 1;
+    if (!a || !b) return 0;
+    const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    const curr = new Array(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+      curr[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+      }
+      for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
     }
-    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+    return 1 - prev[b.length] / Math.max(a.length, b.length);
   }
-  return 1 - prev[b.length] / Math.max(a.length, b.length);
-}
 
-function phoneticFold(input = '') {
-  return String(input)
-    .toLowerCase()
-    .replace(/ph/g, 'f')
-    .replace(/bh/g, 'b')
-    .replace(/dh/g, 'd')
-    .replace(/th/g, 't')
-    .replace(/kh/g, 'k')
-    .replace(/gh/g, 'g')
-    .replace(/sh/g, 's')
-    .replace(/ee/g, 'i')
-    .replace(/oo/g, 'u')
-    .replace(/aa/g, 'a')
-    .replace(/v/g, 'w')
-    .replace(/y/g, 'i')
-    .replace(/([a-z])\1+/g, '$1')
-    .trim();
-}
+  function phoneticFold(input = '') {
+    return String(input)
+      .toLowerCase()
+      .replace(/ph/g, 'f')
+      .replace(/bh/g, 'b')
+      .replace(/dh/g, 'd')
+      .replace(/th/g, 't')
+      .replace(/kh/g, 'k')
+      .replace(/gh/g, 'g')
+      .replace(/sh/g, 's')
+      .replace(/ee/g, 'i')
+      .replace(/oo/g, 'u')
+      .replace(/aa/g, 'a')
+      .replace(/v/g, 'w')
+      .replace(/y/g, 'i')
+      .replace(/([a-z])\1+/g, '$1')
+      .trim();
+  }
 
 function webSoundex(word = '') {
   const clean = word.toLowerCase().replace(/[^a-z]/g, '');
@@ -565,57 +487,57 @@ export function matchWebContact(query = '', conversations = []) {
   const qSoundex = webSoundex(qPhonetic);
 
   const rawScored = conversations
-  .map((conv) => {
-    const rawName = String(conv.name || '').trim();
-    const isEmailOnly = !rawName || rawName.includes('@') || (!conv.isSaved && conv.email && rawName.toLowerCase() === conv.email.toLowerCase());
-    const nameLatin = normTok(rawName || conv.email || '');
-    const tokens = nameLatin.split(' ').filter(Boolean);
-    const phoneticName = phoneticFold(nameLatin);
-    const phoneticTokens = tokens.map((t) => phoneticFold(t));
-    const emailPrefix = normTok((conv.email || '').split('@')[0] || '');
-    let score = 0;
-    if (!isEmailOnly) {
-      if (nameLatin === q) score = 100;
-      else if (phoneticName === qPhonetic) score = 95;
-      else if (tokens.includes(q) || phoneticTokens.includes(qPhonetic)) score = 92;
-      else if (tokens.some((t) => t.startsWith(q) && q.length >= 2) || nameLatin.startsWith(q)) score = 88;
-      else if (nameLatin.includes(q) && q.length >= 3) score = 80;
-      else {
-        const sim = Math.max(
-          similarity(q, nameLatin),
-          similarity(qPhonetic, phoneticName),
-          ...tokens.map((t) => similarity(q, t)),
-          ...phoneticTokens.map((t) => similarity(qPhonetic, t))
-        );
-        if (sim >= 0.72) score = Math.max(70, Math.round(sim * 84));
-        else if (qSoundex && phoneticTokens.some((t) => webSoundex(t) === qSoundex && qPhonetic[0] === t[0] && similarity(qPhonetic, t) >= 0.5)) {
-          score = 68;
-        } else if (emailPrefix === q || (q.length >= 4 && emailPrefix.includes(q))) {
-          score = 60;
+    .map((conv) => {
+      const rawName = String(conv.name || '').trim();
+      const isEmailOnly = !rawName || rawName.includes('@') || (!conv.isSaved && conv.email && rawName.toLowerCase() === conv.email.toLowerCase());
+      const nameLatin = normTok(rawName || conv.email || '');
+      const tokens = nameLatin.split(' ').filter(Boolean);
+      const phoneticName = phoneticFold(nameLatin);
+      const phoneticTokens = tokens.map((t) => phoneticFold(t));
+      const emailPrefix = normTok((conv.email || '').split('@')[0] || '');
+      let score = 0;
+      if (!isEmailOnly) {
+        if (nameLatin === q) score = 100;
+        else if (phoneticName === qPhonetic) score = 95;
+        else if (tokens.includes(q) || phoneticTokens.includes(qPhonetic)) score = 92;
+        else if (tokens.some((t) => t.startsWith(q) && q.length >= 2) || nameLatin.startsWith(q)) score = 88;
+        else if (nameLatin.includes(q) && q.length >= 3) score = 80;
+        else {
+          const sim = Math.max(
+            similarity(q, nameLatin),
+            similarity(qPhonetic, phoneticName),
+            ...tokens.map((t) => similarity(q, t)),
+            ...phoneticTokens.map((t) => similarity(qPhonetic, t))
+          );
+          if (sim >= 0.72) score = Math.max(70, Math.round(sim * 84));
+          else if (qSoundex && phoneticTokens.some((t) => webSoundex(t) === qSoundex && qPhonetic[0] === t[0] && similarity(qPhonetic, t) >= 0.5)) {
+            score = 68;
+          } else if (emailPrefix === q || (q.length >= 4 && emailPrefix.includes(q))) {
+            score = 60;
+          }
         }
+      } else {
+        if (emailPrefix === q || nameLatin === q) score = 60;
+        else if (q.length >= 4 && (emailPrefix.startsWith(q) || emailPrefix.includes(q))) score = 58;
+        else if (similarity(q, emailPrefix) >= 0.75) score = 56;
       }
-    } else {
-      if (emailPrefix === q || nameLatin === q) score = 60;
-      else if (q.length >= 4 && (emailPrefix.startsWith(q) || emailPrefix.includes(q))) score = 58;
-      else if (similarity(q, emailPrefix) >= 0.75) score = 56;
-    }
-    return { conv, score, isEmailOnly };
-  })
-  .filter((s) => s.score >= (s.isEmailOnly ? 56 : 60))
-  .sort((a, b) => b.score - a.score);
+      return { conv, score, isEmailOnly };
+    })
+    .filter((s) => s.score >= (s.isEmailOnly ? 56 : 60))
+    .sort((a, b) => b.score - a.score);
 
-if (!rawScored.length) return { bestMatch: null, ambiguous: [] };
-const hasNamed = rawScored.some((s) => !s.isEmailOnly && s.score >= 68);
-const scored = hasNamed ? rawScored.filter((s) => !s.isEmailOnly) : rawScored;
-if (scored.length === 1) return { bestMatch: scored[0].conv, ambiguous: [] };
-const [top, second] = scored;
-if (top.score - second.score <= 6 && second.score >= 82) {
-  return {
-    bestMatch: null,
-    ambiguous: scored.filter((s) => top.score - s.score <= 6 && s.score >= 82).slice(0, 4).map((s) => s.conv),
-  };
-}
-return { bestMatch: top.conv, ambiguous: [] };
+  if (!rawScored.length) return { bestMatch: null, ambiguous: [] };
+  const hasNamed = rawScored.some((s) => !s.isEmailOnly && s.score >= 68);
+  const scored = hasNamed ? rawScored.filter((s) => !s.isEmailOnly) : rawScored;
+  if (scored.length === 1) return { bestMatch: scored[0].conv, ambiguous: [] };
+  const [top, second] = scored;
+  if (top.score - second.score <= 6 && second.score >= 82) {
+    return {
+      bestMatch: null,
+      ambiguous: scored.filter((s) => top.score - s.score <= 6 && s.score >= 82).slice(0, 4).map((s) => s.conv),
+    };
+  }
+  return { bestMatch: top.conv, ambiguous: [] };
 }
 
 function synthesizeWebVoiceNoteWav(durationSec = 2) {
@@ -897,1186 +819,1182 @@ export class WebVoiceAssistantController {
     this.mode = targetMode;
 
     rec.onresult = (event) => {
-        const res = event.results[event.results.length - 1];
-        if (!res) return;
-        const text = (res[0]?.transcript || '').trim();
-        if (!res.isFinal) {
-          if (targetMode === 'WAKE' && text && containsWakeWord(text)) {
-            this.isVisible = true;
-            this.mode = 'COMMAND';
-            this.actionTitle = 'Hey Netchat is listening...';
-            this.emit();
-            if (!stripWakeWord(text)) {
-              clearTimeout(this.wakeInterimTimer);
-              this.wakeInterimTimer = setTimeout(() => {
-                if (this.recognition === rec) {
-                  this.handleResult('WAKE', text, [text]);
-                }
-              }, 300);
-            }
-          } else if (targetMode !== 'WAKE' && targetMode !== 'ACTIVE_CALL' && text) {
-            this.transcript = text;
-            this.emit();
-          }
-          return;
-        }
-        clearTimeout(this.wakeInterimTimer);
-        const candidates = Array.from(res).map((alt) => (alt.transcript || '').trim()).filter(Boolean);
-        this.handleResult(targetMode, text, candidates);
-      };
-
-    rec.onerror = () => {
-      this.recognition = null;
-      if (targetMode === 'WAKE') {
-        this.mode = 'IDLE';
-        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 1500);
-      } else if (targetMode === 'INCOMING_CALL' && this.isIncomingMode) {
-        setTimeout(() => {
-          if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
-        }, 700);
-      } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
-        setTimeout(() => {
-          if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
-        }, 2200);
-      } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG' || targetMode === 'AWAITING_BODY') {
-        const wasFollowUp = this.isFollowUpListening;
-        this.isFollowUpListening = false;
-        clearTimeout(this.followUpTimer);
-        this.pendingMsgTarget = null;
-        this.pendingReplyFollowUp = false;
-        this.mode = 'IDLE';
-        if (wasFollowUp) {
-          this.isVisible = false;
-          this.emit();
-          this.refreshPassiveWake();
-        } else {
-          this.actionTitle = "Didn't catch that";
-          this.actionSubtitle = 'Say "Hey Netchat" and try again';
-          this.emit();
-          this.scheduleHide(2200);
-        }
-      }
-    };
-
-    rec.onend = () => {
-      if (this.recognition === rec) {
-        this.recognition = null;
-        if (targetMode === 'WAKE') {
-          this.mode = 'IDLE';
-          this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 180);
-        } else if (targetMode === 'INCOMING_CALL' && this.isIncomingMode) {
-          setTimeout(() => {
-            if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
-          }, 500);
-        } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
-          setTimeout(() => {
-            if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
-          }, 800);
-        }
-      }
-    };
-
-    try {
-      setTimeout(() => {
-        if (this.recognition === rec) rec.start();
-      }, 90);
-    } catch {
-      this.recognition = null;
-    }
-  }
-
-  playChime() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.05, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-      g.connect(ctx.destination);
-      const o = ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(660, now);
-      o.frequency.exponentialRampToValueAtTime(880, now + 0.14);
-      o.connect(g);
-      o.start(now);
-      o.stop(now + 0.18);
-      setTimeout(() => ctx.close().catch(() => { }), 260);
-    } catch { }
-  }
-
-  handleResult(targetMode, bestText, candidates) {
-    this.stopRecognition();
-
-    if (targetMode === 'WAKE') {
-      const wakeHits = candidates.filter((c) => containsWakeWord(c));
-      if (!wakeHits.length) {
-        this.mode = 'IDLE';
-        this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 400);
-        return;
-      }
-      this.playChime();
-      this.isVisible = true;
-      const inlineHit = wakeHits.find((h) => stripWakeWord(h).length > 3);
-      if (inlineHit) {
-        this.transcript = inlineHit;
-        this.processCandidates(wakeHits);
-      } else {
-        this.mode = 'COMMAND';
-        this.transcript = '';
-        this.actionTitle = 'Hey Netchat is listening...';
-        this.actionSubtitle = 'Speak your command in Hindi, Hinglish, or English';
-        this.emit();
-        this.startRecognition('COMMAND');
-      }
-      return;
-    }
-
-    if (targetMode === 'INCOMING_CALL') {
-      for (const c of candidates) {
-        const decision = parseIncomingCallPhrase(c);
-        if (decision !== null) {
-          this.isIncomingMode = false;
-          this.transcript = c;
-          this.actionTitle = decision ? 'Answering Call...' : 'Call cut kar diya hai';
-          this.emit();
-          if (decision) this.cb.onAcceptCall?.();
-          else {
-            this.cb.onRejectCall?.();
-            setTimeout(() => this.speak('Call cut kar diya hai'), 280);
-          }
-          this.scheduleHide(1400);
-          return;
-        }
-      }
-      if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
-      return;
-    }
-
-    if (targetMode === 'ACTIVE_CALL') {
-      for (const c of candidates) {
-        const action = parseConnectedCallControlPhrase(c);
-        if (action) {
-          this.transcript = c;
-          if (action === 'END_CALL') {
-            this.isActiveCallMode = false;
-            this.isVisible = true;
-            this.actionTitle = 'Call Cut';
-            this.actionSubtitle = 'Call cut kar diya hai';
-            this.emit();
-            this.cb.onCallControl?.('END_CALL');
-            setTimeout(() => this.speak('Call cut kar diya hai'), 300);
-            this.mode = 'IDLE';
-            this.scheduleHide(1600);
-          } else {
-            const label = this.cb.onCallControl?.(action) || 'Call control applied';
-            this.isVisible = true;
-            this.actionTitle = label;
-            this.emit();
-            this.speak(label, () => {
-              if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
-            });
-            this.scheduleHide(1400);
-          }
-          return;
-        }
-      }
-      if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
-      return;
-    }
-
-    if (targetMode === 'DISAMBIG') {
-      const cmd = this.pendingDisambigCmd;
-      const list = this.pendingCandidates;
-      if (cmd && list.length) {
-        const matched = matchWebContact(bestText, list).bestMatch
-          || list.find((c) => bestText.toLowerCase().includes((c.name || '').split(' ')[0].toLowerCase()));
-        if (matched) {
-          this.pendingDisambigCmd = null;
-          this.pendingCandidates = [];
-          this.executeCommand(cmd, matched);
-          return;
-        }
-      }
-      this.pendingDisambigCmd = null;
-      this.pendingCandidates = [];
-      this.mode = 'IDLE';
-      this.actionTitle = 'Contact not matched';
-      this.actionSubtitle = 'Say "Hey Netchat" to try again';
-      this.emit();
-      this.scheduleHide(2200);
-      return;
-    }
-
-    if (targetMode === 'AWAITING_BODY') {
-      const target = this.pendingMsgTarget;
-      const isReply = this.pendingReplyFollowUp;
-      this.pendingMsgTarget = null;
-      this.pendingReplyFollowUp = false;
-      if (!bestText) {
-        this.mode = 'IDLE';
-        this.actionTitle = 'Cancelled';
-        this.actionSubtitle = 'No message spoken';
-        this.emit();
-        this.scheduleHide(1800);
-        return;
-      }
-      const cleanBody = stripWakeWord(bestText) || bestText;
-      if (isReply) {
-        this.mode = 'EXECUTING';
-        const msg = this.cb.onReplyLatest?.(cleanBody) || 'Replied';
-        this.actionTitle = msg;
-        this.actionSubtitle = `"${cleanBody}"`;
-        this.emit();
-        this.speak(msg);
-        this.mode = 'IDLE';
-        this.scheduleHide(2200);
-      } else if (target) {
-        this.executeCommand({ type: 'SEND_TEXT', contactQuery: target.name, messageBody: cleanBody }, target);
-      }
-      return;
-    }
-
-    if (targetMode === 'COMMAND') {
-      this.isFollowUpListening = false;
-      clearTimeout(this.followUpTimer);
-      const effectiveList = candidates.length ? candidates : (bestText ? [bestText] : []);
-      if (!effectiveList.length) {
-        this.mode = 'IDLE';
-        this.actionTitle = 'No speech detected';
-        this.actionSubtitle = 'Try speaking closer to your microphone';
-        this.emit();
-        this.scheduleHide(2000);
-      } else {
-        this.transcript = bestText || effectiveList[0];
-        this.processCandidates(effectiveList);
-      }
-    }
-  }
-
-  async processCandidates(candidates = []) {
-    const convs = this.cb.getConversations?.() || [];
-    let bestRaw = candidates[0] || '';
-    let bestCmd = parseBilingualVoiceCommand(bestRaw);
-    let bestScore = this.scoreParsedWebCommand(bestCmd, convs);
-
-    for (let i = 1; i < candidates.length; i++) {
-      const c = parseBilingualVoiceCommand(candidates[i]);
-      const sc = this.scoreParsedWebCommand(c, convs);
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestRaw = candidates[i];
-        bestCmd = c;
-      }
-    }
-    const primaryTranscript = candidates.find(Boolean) || bestRaw;
-    this.transcript = primaryTranscript;
-
-    // 1. Ultra-urgent 1-4 word live call control ONLY (pick-up, reject, cut, speaker, mute)
-    for (const c of candidates) {
-      const urgentCmd = parseUrgentWebCallControl(c, this.currentCallState);
-      if (urgentCmd) {
-        this.executeParsedWebCommand(c, urgentCmd, convs);
-        return;
-      }
-    }
-
-    // 2. Bare wake word only ("Hey Netchat") opens interactive command listening immediately
-    if (bestCmd.type === 'WAKE_ONLY') {
-      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
-      return;
-    }
-
-    // 3. Optional safety guard ONLY for translate-before-send commands
-    const targetLang = extractTranslationLanguage(primaryTranscript);
-    const needsTranslation = Boolean(targetLang);
-    let aiHints = null;
-    if (needsTranslation && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
-      const matched = matchWebContact(bestCmd.contactQuery, convs);
-      if (matched.ambiguous && matched.ambiguous.length > 1) {
-        this.executeParsedWebCommand(bestRaw, bestCmd, convs);
-        return;
-      }
-      aiHints = {
-        forceIntent: bestCmd.type === 'SEND_TTS_VOICE' ? 'SEND_TTS_VOICE' : 'SEND_MESSAGE',
-        forceTargetContactName: matched.bestMatch?.name || bestCmd.contactQuery,
-        rawMessage: bestCmd.type === 'SEND_TTS_VOICE' ? bestCmd.spokenText : bestCmd.messageBody,
-        targetLanguage: targetLang,
-      };
-    }
-
-    // 4. Route ALL online utterances straight to the Agentic AI Brain (zero regex traps!)
-      this.mode = 'EXECUTING';
-      this.isVisible = true;
-      this.actionTitle = aiHints ? 'Translating & sending...' : 'Hey Netchat';
-      this.actionSubtitle = aiHints ? `${aiHints.forceTargetContactName} • ${targetLang === 'hi' ? 'Hindi' : 'English'}` : 'Thinking...';
-      this.emit();
-
-      const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs, aiHints);
-      if (aiResult) {
-        if (aiHints && (aiResult.intent === 'GENERAL_QA' || !aiResult.messageBody)) {
-          const coerced = {
-            ...aiResult,
-            intent: aiHints.forceIntent,
-            targetContactName: aiResult.targetContactName || aiHints.forceTargetContactName,
-            messageBody: aiResult.messageBody || aiHints.rawMessage,
-            translatedLanguage: aiResult.translatedLanguage || aiHints.targetLanguage,
-          };
-          this.executeAiWebResult(coerced, primaryTranscript, convs);
-        } else {
-          this.executeAiWebResult(aiResult, primaryTranscript, convs);
-        }
-      } else {
-        // Offline fallback ONLY when Worker / LLM is unreachable
-        const strippedLow = stripWakeWord(primaryTranscript).toLowerCase();
-        if ((strippedLow.includes('delete') || strippedLow.includes('unsend') || strippedLow.includes('hatao') || strippedLow.includes('mitao')) &&
-          (strippedLow.includes('message') || strippedLow.includes('msg') || strippedLow.includes('sabke'))) {
-          const forAll = /\b(?:everyone|sabke)\b/i.test(strippedLow);
-          const dir = /\b(?:aaya|incoming|received)\b/i.test(strippedLow) ? 'INCOMING' : 'OUTGOING';
-          await this.executeDeleteLastWebMessage(null, '', { forEveryone: forAll, targetDirection: dir });
-        } else {
-          this.executeParsedWebCommand(bestRaw, bestCmd, convs);
-        }
-      }
-    }
-
-  async queryVoiceAgentApi(transcript, convs, aiHints = null) {
-          try {
-            const token = await this.cb.getIdToken?.();
-            if (!token || !transcript) return null;
-            const settings = this.cb.getSettings?.() || {};
-            const preferredLanguage = (settings.voiceAssistantLanguage || '').includes('hi-IN')
-              ? 'hi'
-              : (settings.voiceAssistantLanguage || '').includes('en-IN')
-                ? 'en'
-                : 'auto';
-            const contacts = convs.slice(0, 80).map((c) => ({
-              uid: c.peerUid || c.chatId || '',
-              name: c.name || c.email || 'Contact',
-            }));
-            const currentOpenChat = this.cb.getOpenChat?.() || null;
-            const recentMessages = this.cb.getRecentMessages?.() || convs
-              .slice(0, 6)
-              .map((c) => ({
-                sender: c.name || 'Contact',
-                text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
-              }));
-
-            const memorySnippets = !aiHints && transcript.length > 6
-              ? (this.cb.getMemorySnippets?.(transcript) || []).slice(0, 40)
-              : [];
-
-            const payloadObj = {
-              transcript,
-              contacts,
-              currentOpenChat,
-              activeCallState: this.currentCallState || 'NONE',
-              recentMessages,
-              memorySnippets,
-              conversationHistory: this.conversationHistory.slice(-6),
-              preferredLanguage,
-            };
-            if (aiHints) {
-              if (aiHints.forceIntent) payloadObj.forceIntent = aiHints.forceIntent;
-              if (aiHints.forceTargetContactName) payloadObj.forceTargetContactName = aiHints.forceTargetContactName;
-              if (aiHints.rawMessage) payloadObj.rawMessage = aiHints.rawMessage;
-              if (aiHints.targetLanguage) payloadObj.targetLanguage = aiHints.targetLanguage;
-            }
-            const payloadStr = JSON.stringify(payloadObj);
-
-            const endpoints = [
-              'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/voice-agent',
-              '/api/netchat-media/v1/ai/voice-agent',
-            ];
-            for (const endpoint of endpoints) {
-              try {
-                const controller = new AbortController();
-                const t = setTimeout(() => controller.abort(), 11500);
-                const res = await fetch(endpoint, {
-                  method: 'POST',
-                  signal: controller.signal,
-                  headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                  },
-                  body: payloadStr,
-                });
-                clearTimeout(t);
-                if (!res.ok) {
-                  if (res.status >= 400 && res.status < 500) return null;
-                  continue;
-                }
-                const data = await res.json();
-                if (data && data.intent) return data;
-              } catch {
-                // try fallback endpoint
-              }
-            }
-            return null;
-          } catch {
-            return null;
-          }
-        }
-
-        resolveWebContactFromAi(aiResult, convs, openChatConv = null) {
-          if (aiResult.targetUid) {
-            const byUid = convs.find((c) => c.peerUid === aiResult.targetUid || c.chatId === aiResult.targetUid);
-            if (byUid) return byUid;
-          }
-          if (aiResult.targetContactName) {
-            const matched = matchWebContact(aiResult.targetContactName, convs).bestMatch;
-            if (matched) return matched;
-          }
-          return openChatConv;
-        }
-
-  async executeDeleteLastWebMessage(targetConv = null, spokenOverride = '', opts = { forEveryone: true, targetDirection: 'OUTGOING' }) {
-          this.mode = 'EXECUTING';
+      const res = event.results[event.results.length - 1];
+      if (!res) return;
+      const text = (res[0]?.transcript || '').trim();
+      if (!res.isFinal) {
+        if (targetMode === 'WAKE' && text && containsWakeWord(text)) {
           this.isVisible = true;
-          this.actionTitle = opts?.forEveryone ? 'Deleting for everyone...' : 'Deleting message...';
-          this.actionSubtitle = targetConv?.name ? `Chat: ${targetConv.name}` : 'Checking recent messages';
-          this.emit();
-          const res = await this.cb.onDeleteLastMessage?.(targetConv, opts);
-          if (res && res.ok) {
-            const confirm = spokenOverride || (res.forEveryone
-              ? 'Message sabke paas se delete kar diya hai'
-              : 'Message delete kar diya hai');
-            this.actionTitle = res.forEveryone ? `Deleted For Everyone (${res.name || 'Chat'})` : `Deleted (${res.name || 'Chat'})`;
-            this.actionSubtitle = res.text || confirm;
-            this.emit();
-            this.speak(confirm);
-            this.mode = 'IDLE';
-            this.scheduleHide(2800);
-          } else {
-            const msg = 'Koi message delete karne ke liye nahi mila.';
-            this.mode = 'IDLE';
-            this.actionTitle = 'No Message Found';
-            this.actionSubtitle = msg;
-            this.emit();
-            this.speak(msg);
-            this.scheduleHide(2400);
-          }
-        }
-
-        executeAiWebResult(result, rawTranscript, convs) {
-          const intent = String(result.intent || '').toUpperCase();
-          const openMeta = this.cb.getOpenChat?.();
-          const openConv = openMeta ? convs.find((c) => c.peerUid === openMeta.uid || c.chatId === openMeta.uid) : null;
-
-          if (intent === 'SEND_MESSAGE') {
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            const body = result.messageBody;
-            if (!target) {
-              this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
-              return;
-            }
-            if (!body) {
-              this.executeCommand({ type: 'PROMPT_MESSAGE_BODY', contactQuery: target.name }, target);
-              return;
-            }
-            const langTag = result.translatedLanguage === 'en' ? 'English mein ' : result.translatedLanguage === 'hi' ? 'Hindi mein ' : '';
-            const confirm = result.spokenReply || `${target.name} ko ${langTag}message bhej diya hai: ${body}`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = `Message Sent to ${target.name}`;
-            this.actionSubtitle = `"${body}"`;
-            this.emit();
-            this.speak(confirm);
-            this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 360) });
-            this.conversationHistory.push({ role: 'assistant', content: String(confirm).slice(0, 360) });
-            if (this.conversationHistory.length > 6) {
-              this.conversationHistory = this.conversationHistory.slice(-6);
-            }
-            Promise.resolve(this.cb.onSendText?.(target, body)).finally(() => {
-              this.mode = 'IDLE';
-              this.scheduleHide(3000);
-            });
-            return;
-          }
-
-          if (intent === 'SEND_TTS_VOICE') {
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            const body = result.messageBody;
-            if (target && body) {
-              this.executeCommand({ type: 'SEND_TTS_VOICE', contactQuery: target.name, spokenText: body, spokenReplyOverride: result.spokenReply }, target);
-            } else {
-              this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
-            }
-            return;
-          }
-
-          if (intent === 'DELETE_LAST_MESSAGE') {
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            this.executeDeleteLastWebMessage(target, result.spokenReply || '');
-            return;
-          }
-          if (intent === 'DELETE_MESSAGE' || intent === 'DELETE_LAST_MESSAGE') {
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            const forEveryone = result.deleteForEveryone === true;
-            const targetDirection = result.targetDirection || (forEveryone ? 'OUTGOING' : 'ANY');
-            this.executeDeleteLastWebMessage(target, result.spokenReply || '', { forEveryone, targetDirection });
-            return;
-          }
-
-          if (intent === 'NAVIGATE_TAB') {
-            const tab = String(result.tabName || 'CHATS').toUpperCase();
-            const mapTab = {
-              CALLS: 'CALLS',
-              UPDATES: 'UPDATES',
-              SETTINGS: 'SETTINGS',
-              UNREAD: 'CHATS_UNREAD',
-              GROUPS: 'CHATS_GROUPS',
-              FAVORITES: 'CHATS_FAVORITES',
-              BACK: 'GO_BACK',
-              CHATS: 'CHATS_ALL',
-            }[tab] || 'CHATS_ALL';
-            this.mode = 'EXECUTING';
-            const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
-            const speakMsg = result.spokenReply || fallbackLabel;
-            this.actionTitle = fallbackLabel;
-            this.actionSubtitle = speakMsg;
-            this.emit();
-            this.speak(speakMsg);
-            this.mode = 'IDLE';
-            this.scheduleHide(1800);
-            return;
-          }
-          if (intent === 'NAVIGATE_SCREEN' || intent === 'NAVIGATE_TAB') {
-            const screen = String(result.screenTarget || result.tabName || 'CHATS').toUpperCase();
-            const mapTab = {
-              CALLS: 'CALLS',
-              UPDATES: 'UPDATES',
-              SETTINGS: 'SETTINGS',
-              PROFILE: 'PROFILE',
-              PROFILE_DP: 'PROFILE_DP',
-              PRIVACY_SETTINGS: 'PRIVACY_SETTINGS',
-              VOICE_SETTINGS: 'VOICE_SETTINGS',
-              STARRED_MESSAGES: 'STARRED_MESSAGES',
-              ARCHIVED_CHATS: 'ARCHIVED_CHATS',
-              UNREAD: 'CHATS_UNREAD',
-              GROUPS: 'CHATS_GROUPS',
-              FAVORITES: 'CHATS_FAVORITES',
-              BACK: 'GO_BACK',
-              CHATS: 'CHATS_ALL',
-            }[screen] || 'CHATS_ALL';
-            this.mode = 'EXECUTING';
-            const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
-            const speakMsg = result.spokenReply || fallbackLabel;
-            this.actionTitle = fallbackLabel;
-            this.actionSubtitle = speakMsg;
-            this.emit();
-            this.speak(speakMsg);
-            this.mode = 'IDLE';
-            this.scheduleHide(1800);
-            return;
-          }
-
-          if (intent === 'TOGGLE_SETTING') {
-            const key = String(result.settingKey || '').toLowerCase();
-            const rawVal = result.settingValue;
-            let action = null;
-            if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
-              const s = String(rawVal || '');
-              if (/dark/i.test(s)) action = 'THEME_DARK';
-              else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
-              else if (/mint/i.test(s)) action = 'THEME_MINT';
-              else action = 'THEME_PASTEL';
-            } else if (key.includes('read') || key.includes('receipt')) {
-              action = rawVal === false || rawVal === 'false' ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
-            } else if (key.includes('wake')) {
-              action = rawVal === false || rawVal === 'false' ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
-            }
-            this.mode = 'EXECUTING';
-            const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
-            const confirm = result.spokenReply || applied;
-            this.actionTitle = applied;
-            this.actionSubtitle = confirm;
-            this.emit();
-            this.speak(confirm);
-            this.mode = 'IDLE';
-            this.scheduleHide(2000);
-            return;
-          }
-          if (intent === 'TOGGLE_SETTING') {
-            const key = String(result.settingKey || '').toLowerCase();
-            const rawVal = result.settingValue;
-            const isOff = rawVal === false || String(rawVal).toLowerCase() === 'false' || String(rawVal).toLowerCase() === 'off';
-            const curSettings = this.cb.getSettings?.() || {};
-            let action = null;
-            if (key === 'dark_mode') {
-              const useDark = rawVal === undefined || rawVal === null ? curSettings.theme !== 'Dark Glass' : !isOff;
-              action = useDark ? 'THEME_DARK' : 'THEME_PASTEL';
-            } else if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
-              const s = String(rawVal || '');
-              if (/dark/i.test(s)) action = 'THEME_DARK';
-              else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
-              else if (/mint/i.test(s)) action = 'THEME_MINT';
-              else action = 'THEME_PASTEL';
-            } else if (key === 'read_receipts' || key.includes('read') || key.includes('receipt')) {
-              action = isOff ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
-            } else if (key === 'hey_netchat_wake' || key.includes('wake') || key.includes('hey_netchat')) {
-              action = isOff ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
-            } else if (key === 'caller_announce' || key.includes('announce')) {
-              action = isOff ? 'ANNOUNCE_CALLER_OFF' : 'ANNOUNCE_CALLER_ON';
-            } else if (key === 'call_voice_control') {
-              action = isOff ? 'CALL_VOICE_OFF' : 'CALL_VOICE_ON';
-            } else if (key === 'last_seen') {
-              const s = String(rawVal || '').toLowerCase();
-              if (s.includes('nobody') || isOff) action = 'LAST_SEEN_NOBODY';
-              else if (s.includes('contact')) action = 'LAST_SEEN_CONTACTS';
-              else action = 'LAST_SEEN_EVERYONE';
-            } else if (key === 'chat_smart_bar') {
-              action = isOff ? 'SMART_BAR_OFF' : 'SMART_BAR_ON';
-            } else if (key === 'auto_pilot') {
-              action = isOff ? 'AUTO_PILOT_OFF' : 'AUTO_PILOT_ON';
-            }
-            this.mode = 'EXECUTING';
-            const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
-            const confirm = result.spokenReply || applied;
-            this.actionTitle = applied;
-            this.actionSubtitle = confirm;
-            this.emit();
-            this.speak(confirm);
-            this.mode = 'IDLE';
-            this.scheduleHide(2000);
-            return;
-          }
-
-          if (intent === 'START_CALL' || intent === 'START_VIDEO_CALL') {
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            const isVideo = intent === 'START_VIDEO_CALL';
-            if (!target) {
-              this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
-              return;
-            }
-            const confirm = result.spokenReply || `${target.name} ko ${isVideo ? 'video ' : ''}call laga raha hoon.`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = isVideo ? `Video Calling ${target.name}...` : `Calling ${target.name}...`;
-            this.actionSubtitle = confirm;
-            this.emit();
-            this.speak(confirm);
-            Promise.resolve(this.cb.onStartCall?.(target, isVideo)).finally(() => {
-              this.mode = 'IDLE';
-              this.scheduleHide(1800);
-            });
-            return;
-          }
-
-          if (intent === 'ACCEPT_CALL') {
-            this.isIncomingMode = false;
-            this.cb.onAcceptCall?.();
-            this.mode = 'IDLE';
-            this.scheduleHide(1200);
-            return;
-          }
-
-          if (intent === 'END_CALL') {
-            this.isActiveCallMode = false;
-            this.isIncomingMode = false;
-            this.cb.onCallControl?.('END_CALL');
-            this.actionTitle = 'Call Cut';
-            this.actionSubtitle = 'Call cut kar diya hai';
-            this.emit();
-            setTimeout(() => this.speak('Call cut kar diya hai'), 300);
-            this.mode = 'IDLE';
-            this.scheduleHide(1600);
-            return;
-          }
-
-          if (intent === 'OPEN_CHAT') {
-            const target = this.resolveWebContactFromAi(result, convs, null);
-            if (target) {
-              const confirm = result.spokenReply || `${target.name} ki chat khol raha hoon.`;
-              this.mode = 'EXECUTING';
-              this.cb.onNavigate?.('OPEN_CHAT', target);
-              this.actionTitle = `Opening ${target.name}`;
-              this.actionSubtitle = confirm;
-              this.emit();
-              this.speak(confirm);
-              this.mode = 'IDLE';
-              this.scheduleHide(1800);
-            } else {
-              this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
-            }
-            return;
-          }
-
-          if (intent === 'READ_UNREAD') {
-            this.executeParsedWebCommand(rawTranscript, { type: 'READ_UNREAD' }, convs);
-            return;
-          }
-
-          if (intent === 'SET_AUTO_PILOT') {
-            const enabled = result.autoPilotEnabled !== false;
-            const mins = Number(result.durationMinutes ?? 60);
-            const status = result.statusReason || 'Main abhi busy hoon';
-            const spoken = result.spokenReply || (enabled ? 'AI Auto-Pilot on kar diya hai.' : 'AI Auto-Pilot band kar diya hai.');
-            this.cb.onSetAutoPilot?.({ enabled, durationMinutes: mins, status });
-            this.mode = 'EXECUTING';
-            this.memoryAction = null;
-            this.actionTitle = enabled ? 'AI Auto-Pilot Active' : 'AI Auto-Pilot Off';
-            this.actionSubtitle = spoken;
-            this.emit();
-            this.speak(spoken);
-            this.mode = 'IDLE';
-            this.scheduleHide(3200);
-            return;
-          }
-          if (intent === 'AUTO_PILOT_CONFIG' || intent === 'SET_AUTO_PILOT') {
-            const enabled = result.autoPilotEnabled !== false;
-            const mins = Number(result.durationMinutes ?? 60);
-            const status = result.statusReason || 'Main abhi busy hoon';
-            const spoken = result.spokenReply || (enabled ? 'AI Auto-Pilot on kar diya hai.' : 'AI Auto-Pilot band kar diya hai.');
-            this.cb.onSetAutoPilot?.({ enabled, durationMinutes: mins, status });
-            this.mode = 'EXECUTING';
-            this.memoryAction = null;
-            this.actionTitle = enabled ? 'AI Auto-Pilot Active' : 'AI Auto-Pilot Off';
-            this.actionSubtitle = spoken;
-            this.emit();
-            this.speak(spoken);
-            this.mode = 'IDLE';
-            this.scheduleHide(3200);
-            return;
-          }
-
-          if (intent === 'CHAT_MEMORY_RECALL') {
-            const answer = result.spokenReply || 'Mujhe koi matching message nahi mila.';
-            const target = this.resolveWebContactFromAi(result, convs, openConv);
-            const chatId = result.matchedChatId || target?.chatId || null;
-            const messageId = result.matchedMessageId || null;
-            this.memoryAction = chatId
-              ? {
-                chatId,
-                messageId,
-                contactName: target?.name || result.targetContactName || 'Chat',
-                snippet: result.matchedSnippet || '',
-              }
-              : null;
-            this.mode = 'EXECUTING';
-            this.actionTitle = 'AI Chat Memory';
-            this.actionSubtitle = answer;
-            this.emit();
-            this.speak(answer);
-            this.mode = 'IDLE';
-            this.scheduleHide(this.memoryAction ? 9500 : 5000);
-            return;
-          }
-
-          if (intent === 'GENERAL_QA') {
-            const answer = result.spokenReply || 'Haan boliye, main sun raha hoon.';
-            this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 260) });
-            this.conversationHistory.push({ role: 'assistant', content: String(answer).slice(0, 260) });
-            if (this.conversationHistory.length > 6) {
-              this.conversationHistory = this.conversationHistory.slice(-6);
-            }
-            this.mode = 'EXECUTING';
-            this.actionTitle = 'Hey Netchat';
-            this.actionSubtitle = answer;
-            this.emit();
-            this.speak(answer, () => this.startFollowUpWindow(6000));
-            return;
-          }
-
-          this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
-        }
-
-        startFollowUpWindow(ms = 6000) {
-          if (!this.SpeechRecognitionCtor || this.isActiveCallMode || this.isIncomingMode) {
-            this.mode = 'IDLE';
-            this.scheduleHide(1800);
-            return;
-          }
-          this.isFollowUpListening = true;
           this.mode = 'COMMAND';
-          this.isVisible = true;
-          this.actionTitle = 'Listening for follow-up...';
-          this.actionSubtitle = 'Ask anything else or give a command (6s)';
+          this.actionTitle = 'Hey Netchat is listening...';
           this.emit();
-          this.startRecognition('COMMAND');
+          if (!stripWakeWord(text)) {
+            clearTimeout(this.wakeInterimTimer);
+            this.wakeInterimTimer = setTimeout(() => {
+              if (this.recognition === rec) {
+                this.handleResult('WAKE', text, [text]);
+              }
+            }, 300);
+          }
+        } else if (targetMode !== 'WAKE' && targetMode !== 'ACTIVE_CALL' && text) {
+          this.transcript = text;
+          this.emit();
+        }
+        return;
+      }
+      clearTimeout(this.wakeInterimTimer);
+      const candidates = Array.from(res).map((alt) => (alt.transcript || '').trim()).filter(Boolean);
+      this.handleResult(targetMode, text, candidates);
+    };
 
-          clearTimeout(this.followUpTimer);
-          this.followUpTimer = setTimeout(() => {
-            if (this.isFollowUpListening && this.mode === 'COMMAND') {
-              this.isFollowUpListening = false;
-              this.stopRecognition();
-              this.mode = 'IDLE';
+        rec.onerror = () => {
+          this.recognition = null;
+          if (targetMode === 'WAKE') {
+            this.mode = 'IDLE';
+            this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 1500);
+          } else if (targetMode === 'INCOMING_CALL' && this.isIncomingMode) {
+            setTimeout(() => {
+              if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
+            }, 700);
+          } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
+            setTimeout(() => {
+              if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+            }, 2200);
+          } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG' || targetMode === 'AWAITING_BODY') {
+            const wasFollowUp = this.isFollowUpListening;
+            this.isFollowUpListening = false;
+            clearTimeout(this.followUpTimer);
+            this.pendingMsgTarget = null;
+            this.pendingReplyFollowUp = false;
+            this.mode = 'IDLE';
+            if (wasFollowUp) {
               this.isVisible = false;
               this.emit();
               this.refreshPassiveWake();
+            } else {
+              this.actionTitle = "Didn't catch that";
+              this.actionSubtitle = 'Say "Hey Netchat" and try again';
+              this.emit();
+              this.scheduleHide(2200);
             }
-          }, ms);
-        }
-
-        scoreParsedWebCommand(cmd, convs) {
-          if (!cmd || cmd.type === 'UNKNOWN') return 0;
-          if (cmd.type === 'WAKE_ONLY') return 10;
-          if (cmd.contactQuery) {
-            const m = matchWebContact(cmd.contactQuery, convs);
-            if (m.bestMatch) return 100;
-            if (m.ambiguous.length) return 75;
-            return 35;
           }
-          return 85;
+        };
+
+      rec.onend = () => {
+        if (this.recognition === rec) {
+          this.recognition = null;
+          if (targetMode === 'WAKE') {
+            this.mode = 'IDLE';
+            this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 180);
+          } else if (targetMode === 'INCOMING_CALL' && this.isIncomingMode) {
+            setTimeout(() => {
+              if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
+            }, 500);
+          } else if (targetMode === 'ACTIVE_CALL' && this.isActiveCallMode) {
+            setTimeout(() => {
+              if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+            }, 800);
+          }
         }
+      };
 
-        processCommand(rawText) {
-          const cmd = parseBilingualVoiceCommand(rawText);
-          const convs = this.cb.getConversations?.() || [];
-          this.executeParsedWebCommand(rawText, cmd, convs);
-        }
+      try {
+        setTimeout(() => {
+          if (this.recognition === rec) rec.start();
+        }, 90);
+      } catch {
+        this.recognition = null;
+      }
+    }
 
-        executeParsedWebCommand(rawText, cmd, convs) {
+    playChime() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.05, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          g.connect(ctx.destination);
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(660, now);
+          o.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+          o.connect(g);
+          o.start(now);
+          o.stop(now + 0.18);
+          setTimeout(() => ctx.close().catch(() => { }), 260);
+        } catch { }
+      }
 
-          if (cmd.type === 'WAKE_ONLY') {
+      handleResult(targetMode, bestText, candidates) {
+        this.stopRecognition();
+
+        if (targetMode === 'WAKE') {
+          const wakeHits = candidates.filter((c) => containsWakeWord(c));
+          if (!wakeHits.length) {
+            this.mode = 'IDLE';
+            this.wakeRestartTimer = setTimeout(() => this.refreshPassiveWake(), 400);
+            return;
+          }
+          this.playChime();
+          this.isVisible = true;
+          const inlineHit = wakeHits.find((h) => stripWakeWord(h).length > 3);
+          if (inlineHit) {
+            this.transcript = inlineHit;
+            this.processCandidates(wakeHits);
+          } else {
             this.mode = 'COMMAND';
-            this.actionTitle = 'Listening...';
-            this.actionSubtitle = 'Message, read unread, call, or open any screen';
+            this.transcript = '';
+            this.actionTitle = 'Hey Netchat is listening...';
+            this.actionSubtitle = 'Speak your command in Hindi, Hinglish, or English';
             this.emit();
-            this.speak('Yes? How can I help?', () => this.startRecognition('COMMAND'));
-            return;
+            this.startRecognition('COMMAND');
           }
+          return;
+        }
 
-          if (cmd.type === 'SETTING') {
-            this.mode = 'EXECUTING';
-            const label = this.cb.onUpdateSetting?.(cmd.action) || 'Setting updated';
-            this.actionTitle = label;
-            this.actionSubtitle = 'Applied';
-            this.emit();
-            this.speak(label);
-            this.mode = 'IDLE';
-            this.scheduleHide(2000);
-            return;
+        if (targetMode === 'INCOMING_CALL') {
+          for (const c of candidates) {
+            const decision = parseIncomingCallPhrase(c);
+            if (decision !== null) {
+              this.isIncomingMode = false;
+              this.transcript = c;
+              this.actionTitle = decision ? 'Answering Call...' : 'Call cut kar diya hai';
+              this.emit();
+              if (decision) this.cb.onAcceptCall?.();
+              else {
+                this.cb.onRejectCall?.();
+                setTimeout(() => this.speak('Call cut kar diya hai'), 280);
+              }
+              this.scheduleHide(1400);
+              return;
+            }
           }
+          if (this.isIncomingMode) this.startRecognition('INCOMING_CALL');
+          return;
+        }
 
-          if (cmd.type === 'CALL_CONTROL') {
-            this.mode = 'EXECUTING';
-            const label = this.cb.onCallControl?.(cmd.action) || 'No active call';
-            this.actionTitle = label;
-            this.actionSubtitle = 'Call control';
-            this.emit();
-            this.speak(label);
+        if (targetMode === 'ACTIVE_CALL') {
+          for (const c of candidates) {
+            const action = parseConnectedCallControlPhrase(c);
+            if (action) {
+              this.transcript = c;
+              if (action === 'END_CALL') {
+                this.isActiveCallMode = false;
+                this.isVisible = true;
+                this.actionTitle = 'Call Cut';
+                this.actionSubtitle = 'Call cut kar diya hai';
+                this.emit();
+                this.cb.onCallControl?.('END_CALL');
+                setTimeout(() => this.speak('Call cut kar diya hai'), 300);
+                this.mode = 'IDLE';
+                this.scheduleHide(1600);
+              } else {
+                const label = this.cb.onCallControl?.(action) || 'Call control applied';
+                this.isVisible = true;
+                this.actionTitle = label;
+                this.emit();
+                this.speak(label, () => {
+                  if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+                });
+                this.scheduleHide(1400);
+              }
+              return;
+            }
+          }
+          if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
+          return;
+        }
+
+        if (targetMode === 'DISAMBIG') {
+          const cmd = this.pendingDisambigCmd;
+          const list = this.pendingCandidates;
+          if (cmd && list.length) {
+            const matched = matchWebContact(bestText, list).bestMatch
+              || list.find((c) => bestText.toLowerCase().includes((c.name || '').split(' ')[0].toLowerCase()));
+            if (matched) {
+              this.pendingDisambigCmd = null;
+              this.pendingCandidates = [];
+              this.executeCommand(cmd, matched);
+              return;
+            }
+          }
+          this.pendingDisambigCmd = null;
+          this.pendingCandidates = [];
+          this.mode = 'IDLE';
+          this.actionTitle = 'Contact not matched';
+          this.actionSubtitle = 'Say "Hey Netchat" to try again';
+          this.emit();
+          this.scheduleHide(2200);
+          return;
+        }
+
+        if (targetMode === 'AWAITING_BODY') {
+          const target = this.pendingMsgTarget;
+          const isReply = this.pendingReplyFollowUp;
+          this.pendingMsgTarget = null;
+          this.pendingReplyFollowUp = false;
+          if (!bestText) {
             this.mode = 'IDLE';
+            this.actionTitle = 'Cancelled';
+            this.actionSubtitle = 'No message spoken';
+            this.emit();
             this.scheduleHide(1800);
             return;
           }
-
-          if (cmd.type === 'LOCAL_DATE') {
-            const dateStr = new Intl.DateTimeFormat('en-IN', {
-              timeZone: 'Asia/Kolkata',
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            }).format(new Date());
-            const reply = `Aaj ${dateStr} hai.`;
+          const cleanBody = stripWakeWord(bestText) || bestText;
+          if (isReply) {
             this.mode = 'EXECUTING';
-            this.actionTitle = "Today's Date";
-            this.actionSubtitle = reply;
-            this.emit();
-            this.speak(reply, () => this.startFollowUpWindow(6000));
-            return;
-          }
-
-          if (cmd.type === 'LOCAL_TIME') {
-            const timeStr = new Intl.DateTimeFormat('en-IN', {
-              timeZone: 'Asia/Kolkata',
-              hour: 'numeric',
-              minute: '2-digit',
-              hour12: true,
-            }).format(new Date());
-            const reply = `Abhi samay ${timeStr} ho raha hai.`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = 'Current Time';
-            this.actionSubtitle = reply;
-            this.emit();
-            this.speak(reply, () => this.startFollowUpWindow(6000));
-            return;
-          }
-
-          if (cmd.type === 'LOCAL_BATTERY') {
-            Promise.resolve(navigator.getBattery?.()).then((bat) => {
-              const reply = bat
-                ? `Battery ${Math.round(bat.level * 100)} percent hai${bat.charging ? ', aur charge ho rahi hai' : ''}.`
-                : 'Battery status is browser mein available nahi hai.';
-              this.mode = 'EXECUTING';
-              this.actionTitle = 'Battery Status';
-              this.actionSubtitle = reply;
-              this.emit();
-              this.speak(reply, () => this.startFollowUpWindow(6000));
-            }).catch(() => {
-              this.mode = 'IDLE';
-              this.scheduleHide(1500);
-            });
-            return;
-          }
-
-          if (cmd.type === 'DELETE_LAST') {
-            const targetConv = cmd.contactQuery ? matchWebContact(cmd.contactQuery, convs).bestMatch : null;
-            this.executeDeleteLastWebMessage(targetConv);
-            this.executeDeleteLastWebMessage(targetConv, '', {
-              forEveryone: Boolean(cmd.forEveryone),
-              targetDirection: cmd.targetDirection || 'ANY',
-            });
-            return;
-          }
-
-          if (cmd.type === 'READ_UNREAD') {
-            this.mode = 'EXECUTING';
-            const speech = this.cb.onReadUnread?.() || 'You have no unread messages';
-            this.actionTitle = 'Reading Unread Messages';
-            this.actionSubtitle = speech.slice(0, 80);
-            this.emit();
-            this.speak(speech);
-            this.mode = 'IDLE';
-            this.scheduleHide(4200);
-            return;
-          }
-
-          if (cmd.type === 'PROMPT_REPLY') {
-            this.pendingReplyFollowUp = true;
-            this.mode = 'AWAITING_BODY';
-            this.actionTitle = 'Reply';
-            this.actionSubtitle = 'What should your reply say?';
-            this.emit();
-            this.speak('What should your reply say?', () => this.startRecognition('AWAITING_BODY'));
-            return;
-          }
-
-          if (cmd.type === 'REPLY_LATEST') {
-            this.mode = 'EXECUTING';
-            const msg = this.cb.onReplyLatest?.(cmd.messageBody) || 'No recent sender found';
+            const msg = this.cb.onReplyLatest?.(cleanBody) || 'Replied';
             this.actionTitle = msg;
-            this.actionSubtitle = `"${cmd.messageBody}"`;
+            this.actionSubtitle = `"${cleanBody}"`;
             this.emit();
             this.speak(msg);
             this.mode = 'IDLE';
             this.scheduleHide(2200);
-            return;
+          } else if (target) {
+            this.executeCommand({ type: 'SEND_TEXT', contactQuery: target.name, messageBody: cleanBody }, target);
           }
+          return;
+        }
 
-          if (cmd.type === 'NAVIGATE' && cmd.dest !== 'OPEN_CHAT') {
-            this.mode = 'EXECUTING';
-            const msg = this.cb.onNavigate?.(cmd.dest) || 'Navigated';
-            this.actionTitle = msg;
-            this.actionSubtitle = 'Done';
-            this.emit();
-            this.speak(msg);
+        if (targetMode === 'COMMAND') {
+          this.isFollowUpListening = false;
+          clearTimeout(this.followUpTimer);
+          const effectiveList = candidates.length ? candidates : (bestText ? [bestText] : []);
+          if (!effectiveList.length) {
             this.mode = 'IDLE';
-            this.scheduleHide(1600);
-            return;
-          }
-
-          if (cmd.type === 'UNKNOWN') {
-            this.mode = 'IDLE';
-            this.actionTitle = 'Offline Mode';
-            this.actionSubtitle = 'Internet connect karein Q&A ke liye; app commands offline bhi chalte hain';
+            this.actionTitle = 'No speech detected';
+            this.actionSubtitle = 'Try speaking closer to your microphone';
             this.emit();
-            this.speak('Internet connection nahi hai, baaki app commands kaam kar rahe hain');
-            this.scheduleHide(2600);
-            return;
-          }
-
-          const { bestMatch, ambiguous } = matchWebContact(cmd.contactQuery, convs);
-          if (bestMatch) {
-            this.executeCommand(cmd, bestMatch);
-          } else if (ambiguous.length) {
-            this.pendingDisambigCmd = cmd;
-            this.pendingCandidates = ambiguous;
-            const namesPrompt = ambiguous.slice(0, 2).map((c) => c.name || c.email).join(' or ');
-            this.mode = 'DISAMBIG';
-            this.actionTitle = 'Choose Contact';
-            this.actionSubtitle = `Did you mean ${namesPrompt}?`;
-            this.emit();
-            this.speak(`Did you mean ${namesPrompt}?`, () => this.startRecognition('DISAMBIG'));
+            this.scheduleHide(2000);
           } else {
-            this.mode = 'IDLE';
-            this.actionTitle = `Contact "${cmd.contactQuery}" not found`;
-            this.actionSubtitle = 'Open or save this contact in Netchat first';
-            this.emit();
-            this.speak(`Sorry, I could not find ${cmd.contactQuery} in your Netchat contacts`);
-            this.scheduleHide(2600);
+            this.transcript = bestText || effectiveList[0];
+            this.processCandidates(effectiveList);
           }
-        }
-
-        executeCommand(cmd, conv) {
-          const name = conv.name || conv.email || 'Contact';
-          if (cmd.type === 'PROMPT_MESSAGE_BODY') {
-            this.pendingMsgTarget = conv;
-            this.pendingReplyFollowUp = false;
-            this.mode = 'AWAITING_BODY';
-            this.actionTitle = `Message for ${name}`;
-            this.actionSubtitle = 'What should the message say?';
-            this.emit();
-            this.speak(`What should the message to ${name} say?`, () => this.startRecognition('AWAITING_BODY'));
-          } else if (cmd.type === 'SEND_TEXT') {
-            const confirm = `${name} ko message bhej diya hai: ${cmd.messageBody}`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = `Message Sent to ${name}`;
-            this.actionSubtitle = `"${cmd.messageBody}"`;
-            this.emit();
-            this.speak(confirm);
-            Promise.resolve(this.cb.onSendText?.(conv, cmd.messageBody)).finally(() => {
-              this.mode = 'IDLE';
-              this.scheduleHide(2800);
-            });
-          } else if (cmd.type === 'START_CALL') {
-            const confirm = cmd.isVideo ? `${name} ko video call laga raha hoon` : `${name} ko call laga raha hoon`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = cmd.isVideo ? `Video Calling ${name}...` : `Calling ${name}...`;
-            this.actionSubtitle = confirm;
-            this.emit();
-            this.speak(confirm);
-            Promise.resolve(this.cb.onStartCall?.(conv, cmd.isVideo)).finally(() => {
-              this.mode = 'IDLE';
-              this.scheduleHide(1800);
-            });
-          } else if (cmd.type === 'READ_CONTACT_LAST') {
-            const msg = this.cb.onReadContactLast?.(conv) || `No recent message from ${name}`;
-            this.mode = 'EXECUTING';
-            this.actionTitle = `Message from ${name}`;
-            this.actionSubtitle = msg;
-            this.emit();
-            this.speak(msg);
-            this.mode = 'IDLE';
-            this.scheduleHide(3600);
-          } else if (cmd.type === 'NAVIGATE') {
-            this.mode = 'EXECUTING';
-            const label = this.cb.onNavigate?.('OPEN_CHAT', conv) || `Opening chat with ${name}`;
-            this.actionTitle = label;
-            this.actionSubtitle = 'Navigated';
-            this.emit();
-            this.speak(label);
-            this.mode = 'IDLE';
-            this.scheduleHide(1600);
-          } else if (cmd.type === 'SEND_TTS_VOICE') {
-            const durationSec = Math.max(1, Math.min(15, Math.ceil((cmd.spokenText.split(/\s+/).length) * 0.6)));
-            this.mode = 'EXECUTING';
-            this.actionTitle = `Voice Note Sent to ${name}`;
-            this.actionSubtitle = `"${cmd.spokenText}"`;
-            this.emit();
-            const wavBlob = synthesizeWebVoiceNoteWav(durationSec);
-            Promise.resolve(this.cb.onSendVoiceNote?.(conv, wavBlob, durationSec)).finally(() => {
-              this.speak(cmd.spokenReplyOverride || `${name} ko voice message bhej diya hai: ${cmd.spokenText}`);
-              this.mode = 'IDLE';
-              this.scheduleHide(2600);
-            });
-          } else if (cmd.type === 'SEND_VOICE') {
-            this.mode = 'VOICE_NOTE';
-            this.actionTitle = `Voice Note to ${name}`;
-            this.actionSubtitle = 'Preparing microphone...';
-            this.emit();
-            this.speak('Speak your voice message now', () => this.captureAutoSilenceVoiceNote(conv, name));
-          }
-        }
-
-  async captureAutoSilenceVoiceNote(conv, name) {
-          try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            const ctx = AudioCtx ? new AudioCtx() : null;
-            let analyser = null;
-            let dataArray = null;
-            if (ctx) {
-              const src = ctx.createMediaStreamSource(stream);
-              analyser = ctx.createAnalyser();
-              analyser.fftSize = 256;
-              src.connect(analyser);
-              dataArray = new Uint8Array(analyser.frequencyBinCount);
-            }
-
-            const chunks = [];
-            const recorder = new MediaRecorder(stream);
-            recorder.ondataavailable = (e) => {
-              if (e.data && e.data.size > 0) chunks.push(e.data);
-            };
-            recorder.start();
-            this.mode = 'VOICE_NOTE';
-            this.actionTitle = `Recording Voice Note for ${name}`;
-            this.actionSubtitle = 'Speak now — auto-sends after pause';
-            this.emit();
-
-            const startedAt = Date.now();
-            let heardSpeech = false;
-            let silenceSince = 0;
-
-            const finish = async (shouldSend) => {
-              clearInterval(poll);
-              this.recStopFn = null;
-              try {
-                if (recorder.state !== 'inactive') {
-                  await new Promise((resolve) => {
-                    recorder.onstop = resolve;
-                    recorder.stop();
-                  });
-                }
-              } catch { }
-              stream.getTracks().forEach((t) => t.stop());
-              if (ctx) ctx.close().catch(() => { });
-
-              const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-              if (shouldSend && chunks.length > 0) {
-                const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-                this.mode = 'EXECUTING';
-                this.actionTitle = `Voice Note Sent to ${name}`;
-                this.actionSubtitle = `${durationSec}s audio message`;
-                this.emit();
-                await this.cb.onSendVoiceNote?.(conv, blob, durationSec);
-                this.speak(`Voice message sent to ${name}`);
-              } else {
-                this.actionTitle = 'Voice Note Cancelled';
-                this.actionSubtitle = 'No speech detected';
-                this.emit();
-              }
-              this.mode = 'IDLE';
-              this.scheduleHide(2000);
-            };
-
-            this.recStopFn = finish;
-
-            const poll = setInterval(() => {
-              const now = Date.now();
-              let energy = 0;
-              if (analyser && dataArray) {
-                analyser.getByteTimeDomainData(dataArray);
-                let sum = 0;
-                for (let i = 0; i < dataArray.length; i++) {
-                  sum += Math.abs(dataArray[i] - 128);
-                }
-                energy = sum / dataArray.length;
-              }
-              if (energy > 3.2) {
-                heardSpeech = true;
-                silenceSince = 0;
-              } else if (heardSpeech) {
-                if (!silenceSince) silenceSince = now;
-                if (now - silenceSince >= 1800) {
-                  finish(true);
-                  return;
-                }
-              } else if (now - startedAt >= 6500) {
-                finish(false);
-                return;
-              }
-              if (now - startedAt >= 60000) finish(true);
-            }, 120);
-          } catch {
-            this.mode = 'IDLE';
-            this.actionTitle = 'Microphone Permission Required';
-            this.actionSubtitle = 'Allow mic access to record voice notes';
-            this.emit();
-            this.scheduleHide(2400);
-          }
-        }
-
-        scheduleHide(ms) {
-          clearTimeout(this.hideTimer);
-          this.hideTimer = setTimeout(() => {
-            if (this.mode === 'IDLE' && !this.isIncomingMode) {
-              this.isVisible = false;
-              this.conversationHistory = [];
-              this.emit();
-              this.refreshPassiveWake();
-            }
-          }, ms);
         }
       }
+
+  async processCandidates(candidates = []) {
+        const convs = this.cb.getConversations?.() || [];
+        let bestRaw = candidates[0] || '';
+        let bestCmd = parseBilingualVoiceCommand(bestRaw);
+        let bestScore = this.scoreParsedWebCommand(bestCmd, convs);
+
+        for (let i = 1; i < candidates.length; i++) {
+          const c = parseBilingualVoiceCommand(candidates[i]);
+          const sc = this.scoreParsedWebCommand(c, convs);
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestRaw = candidates[i];
+            bestCmd = c;
+          }
+        }
+        const primaryTranscript = candidates.find(Boolean) || bestRaw;
+        this.transcript = primaryTranscript;
+
+        // 1. Ultra-urgent 1-4 word live call control ONLY (pick-up, reject, cut, speaker, mute)
+        for (const c of candidates) {
+          const urgentCmd = parseUrgentWebCallControl(c, this.currentCallState);
+          if (urgentCmd) {
+            this.executeParsedWebCommand(c, urgentCmd, convs);
+            return;
+          }
+        }
+
+        // 2. Bare wake word only ("Hey Netchat") opens interactive command listening immediately
+        if (bestCmd.type === 'WAKE_ONLY') {
+          this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+          return;
+        }
+
+        // 3. Optional safety guard ONLY for translate-before-send commands
+        const targetLang = extractTranslationLanguage(primaryTranscript);
+        const needsTranslation = Boolean(targetLang);
+        let aiHints = null;
+        if (needsTranslation && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
+          const matched = matchWebContact(bestCmd.contactQuery, convs);
+          if (matched.ambiguous && matched.ambiguous.length > 1) {
+            this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+            return;
+          }
+          aiHints = {
+            forceIntent: bestCmd.type === 'SEND_TTS_VOICE' ? 'SEND_TTS_VOICE' : 'SEND_MESSAGE',
+            forceTargetContactName: matched.bestMatch?.name || bestCmd.contactQuery,
+            rawMessage: bestCmd.type === 'SEND_TTS_VOICE' ? bestCmd.spokenText : bestCmd.messageBody,
+            targetLanguage: targetLang,
+          };
+        }
+    // 3b. Action-First deterministic execution when no translation is needed
+    if (!needsTranslation && bestCmd.type !== 'UNKNOWN') {
+      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+      return;
+    }
+
+    // 4. Route remaining utterances / translations straight to the Agentic AI Brain
+    this.mode = 'EXECUTING';
+    this.isVisible = true;
+    this.actionTitle = aiHints ? 'Translating & sending...' : 'Hey Netchat';
+    this.actionSubtitle = aiHints ? `${aiHints.forceTargetContactName} • ${targetLang === 'hi' ? 'Hindi' : 'English'}` : 'Thinking...';
+    this.emit();
+
+    const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs, aiHints);
+    if (aiResult) {
+      if (aiHints && (aiResult.intent === 'GENERAL_QA' || !aiResult.messageBody)) {
+        const coerced = {
+          ...aiResult,
+          intent: aiHints.forceIntent,
+          targetContactName: aiResult.targetContactName || aiHints.forceTargetContactName,
+          messageBody: aiResult.messageBody || aiHints.rawMessage,
+          translatedLanguage: aiResult.translatedLanguage || aiHints.targetLanguage,
+        };
+        this.executeAiWebResult(coerced, primaryTranscript, convs);
+      } else {
+        this.executeAiWebResult(aiResult, primaryTranscript, convs);
+      }
+    } else {
+      this.executeParsedWebCommand(bestRaw, bestCmd, convs);
+    }
+  }
+
+  async queryVoiceAgentApi(transcript, convs, aiHints = null) {
+              try {
+                const token = await this.cb.getIdToken?.();
+                if (!token || !transcript) return null;
+                const settings = this.cb.getSettings?.() || {};
+                const preferredLanguage = (settings.voiceAssistantLanguage || '').includes('hi-IN')
+                  ? 'hi'
+                  : (settings.voiceAssistantLanguage || '').includes('en-IN')
+                    ? 'en'
+                    : 'auto';
+                const contacts = convs.slice(0, 80).map((c) => ({
+                  uid: c.peerUid || c.chatId || '',
+                  name: c.name || c.email || 'Contact',
+                }));
+                const currentOpenChat = this.cb.getOpenChat?.() || null;
+                const recentMessages = this.cb.getRecentMessages?.() || convs
+                  .slice(0, 6)
+                  .map((c) => ({
+                    sender: c.name || 'Contact',
+                    text: `${c.unreadCount > 0 ? `(${c.unreadCount} unread) ` : ''}${(c.lastMessageText || '').slice(0, 80)}`,
+                  }));
+
+                const memorySnippets = !aiHints && transcript.length > 6
+                  ? (this.cb.getMemorySnippets?.(transcript) || []).slice(0, 40)
+                  : [];
+
+                const payloadObj = {
+                  transcript,
+                  contacts,
+                  currentOpenChat,
+                  activeCallState: this.currentCallState || 'NONE',
+                  recentMessages,
+                  memorySnippets,
+                  conversationHistory: this.conversationHistory.slice(-6),
+                  preferredLanguage,
+                };
+                if (aiHints) {
+                  if (aiHints.forceIntent) payloadObj.forceIntent = aiHints.forceIntent;
+                  if (aiHints.forceTargetContactName) payloadObj.forceTargetContactName = aiHints.forceTargetContactName;
+                  if (aiHints.rawMessage) payloadObj.rawMessage = aiHints.rawMessage;
+                  if (aiHints.targetLanguage) payloadObj.targetLanguage = aiHints.targetLanguage;
+                }
+                const payloadStr = JSON.stringify(payloadObj);
+
+                const endpoints = [
+                  'https://netchat-media-api.netchat-media-api.workers.dev/v1/ai/voice-agent',
+                  '/api/netchat-media/v1/ai/voice-agent',
+                ];
+                for (const endpoint of endpoints) {
+                  try {
+                    const controller = new AbortController();
+                    const t = setTimeout(() => controller.abort(), 11500);
+                    const res = await fetch(endpoint, {
+                      method: 'POST',
+                      signal: controller.signal,
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                      },
+                      body: payloadStr,
+                    });
+                    clearTimeout(t);
+                    if (!res.ok) {
+                      if (res.status >= 400 && res.status < 500) return null;
+                      continue;
+                    }
+                    const data = await res.json();
+                    if (data && data.intent) return data;
+                  } catch {
+                    // try fallback endpoint
+                  }
+                }
+                return null;
+              } catch {
+                return null;
+              }
+            }
+
+            resolveWebContactFromAi(aiResult, convs, openChatConv = null) {
+              if (aiResult.targetUid) {
+                const byUid = convs.find((c) => c.peerUid === aiResult.targetUid || c.chatId === aiResult.targetUid);
+                if (byUid) return byUid;
+              }
+              if (aiResult.targetContactName) {
+                const matched = matchWebContact(aiResult.targetContactName, convs).bestMatch;
+                if (matched) return matched;
+              }
+              return openChatConv;
+            }
+
+  async executeDeleteLastWebMessage(targetConv = null, spokenOverride = '', opts = { forEveryone: true, targetDirection: 'OUTGOING' }) {
+              this.mode = 'EXECUTING';
+              this.isVisible = true;
+              this.actionTitle = opts?.forEveryone ? 'Deleting for everyone...' : 'Deleting message...';
+              this.actionSubtitle = targetConv?.name ? `Chat: ${targetConv.name}` : 'Checking recent messages';
+              this.emit();
+              const res = await this.cb.onDeleteLastMessage?.(targetConv, opts);
+              if (res && res.ok) {
+                const confirm = spokenOverride || (res.forEveryone
+                  ? 'Message sabke paas se delete kar diya hai'
+                  : 'Message delete kar diya hai');
+                this.actionTitle = res.forEveryone ? `Deleted For Everyone (${res.name || 'Chat'})` : `Deleted (${res.name || 'Chat'})`;
+                this.actionSubtitle = res.text || confirm;
+                this.emit();
+                this.speak(confirm);
+                this.mode = 'IDLE';
+                this.scheduleHide(2800);
+              } else {
+                const msg = 'Koi message delete karne ke liye nahi mila.';
+                this.mode = 'IDLE';
+                this.actionTitle = 'No Message Found';
+                this.actionSubtitle = msg;
+                this.emit();
+                this.speak(msg);
+                this.scheduleHide(2400);
+              }
+            }
+
+            executeAiWebResult(result, rawTranscript, convs) {
+              const intent = String(result.intent || '').toUpperCase();
+              const openMeta = this.cb.getOpenChat?.();
+              const openConv = openMeta ? convs.find((c) => c.peerUid === openMeta.uid || c.chatId === openMeta.uid) : null;
+
+              if (intent === 'SEND_MESSAGE') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const body = result.messageBody;
+                if (!target) {
+                  this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+                  return;
+                }
+                if (!body) {
+                  this.executeCommand({ type: 'PROMPT_MESSAGE_BODY', contactQuery: target.name }, target);
+                  return;
+                }
+                const langTag = result.translatedLanguage === 'en' ? 'English mein ' : result.translatedLanguage === 'hi' ? 'Hindi mein ' : '';
+                const confirm = result.spokenReply || `${target.name} ko ${langTag}message bhej diya hai: ${body}`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = `Message Sent to ${target.name}`;
+                this.actionSubtitle = `"${body}"`;
+                this.emit();
+                this.speak(confirm);
+                this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 360) });
+                this.conversationHistory.push({ role: 'assistant', content: String(confirm).slice(0, 360) });
+                if (this.conversationHistory.length > 6) {
+                  this.conversationHistory = this.conversationHistory.slice(-6);
+                }
+                Promise.resolve(this.cb.onSendText?.(target, body)).finally(() => {
+                  this.mode = 'IDLE';
+                  this.scheduleHide(3000);
+                });
+                return;
+              }
+
+              if (intent === 'SEND_TTS_VOICE') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const body = result.messageBody;
+                if (target && body) {
+                  this.executeCommand({ type: 'SEND_TTS_VOICE', contactQuery: target.name, spokenText: body, spokenReplyOverride: result.spokenReply }, target);
+                } else {
+                  this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+                }
+                return;
+              }
+
+              if (intent === 'DELETE_LAST_MESSAGE') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                this.executeDeleteLastWebMessage(target, result.spokenReply || '');
+                return;
+              }
+              if (intent === 'DELETE_MESSAGE' || intent === 'DELETE_LAST_MESSAGE') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const forEveryone = result.deleteForEveryone === true;
+                const targetDirection = result.targetDirection || (forEveryone ? 'OUTGOING' : 'ANY');
+                this.executeDeleteLastWebMessage(target, result.spokenReply || '', { forEveryone, targetDirection });
+                return;
+              }
+
+              if (intent === 'NAVIGATE_TAB') {
+                const tab = String(result.tabName || 'CHATS').toUpperCase();
+                const mapTab = {
+                  CALLS: 'CALLS',
+                  UPDATES: 'UPDATES',
+                  SETTINGS: 'SETTINGS',
+                  UNREAD: 'CHATS_UNREAD',
+                  GROUPS: 'CHATS_GROUPS',
+                  FAVORITES: 'CHATS_FAVORITES',
+                  BACK: 'GO_BACK',
+                  CHATS: 'CHATS_ALL',
+                }[tab] || 'CHATS_ALL';
+                this.mode = 'EXECUTING';
+                const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
+                const speakMsg = result.spokenReply || fallbackLabel;
+                this.actionTitle = fallbackLabel;
+                this.actionSubtitle = speakMsg;
+                this.emit();
+                this.speak(speakMsg);
+                this.mode = 'IDLE';
+                this.scheduleHide(1800);
+                return;
+              }
+              if (intent === 'NAVIGATE_SCREEN' || intent === 'NAVIGATE_TAB') {
+                const screen = String(result.screenTarget || result.tabName || 'CHATS').toUpperCase();
+                const mapTab = {
+                  CALLS: 'CALLS',
+                  UPDATES: 'UPDATES',
+                  SETTINGS: 'SETTINGS',
+                  PROFILE: 'PROFILE',
+                  PROFILE_DP: 'PROFILE_DP',
+                  PRIVACY_SETTINGS: 'PRIVACY_SETTINGS',
+                  VOICE_SETTINGS: 'VOICE_SETTINGS',
+                  STARRED_MESSAGES: 'STARRED_MESSAGES',
+                  ARCHIVED_CHATS: 'ARCHIVED_CHATS',
+                  UNREAD: 'CHATS_UNREAD',
+                  GROUPS: 'CHATS_GROUPS',
+                  FAVORITES: 'CHATS_FAVORITES',
+                  BACK: 'GO_BACK',
+                  CHATS: 'CHATS_ALL',
+                }[screen] || 'CHATS_ALL';
+                this.mode = 'EXECUTING';
+                const fallbackLabel = this.cb.onNavigate?.(mapTab) || 'Navigated';
+                const speakMsg = result.spokenReply || fallbackLabel;
+                this.actionTitle = fallbackLabel;
+                this.actionSubtitle = speakMsg;
+                this.emit();
+                this.speak(speakMsg);
+                this.mode = 'IDLE';
+                this.scheduleHide(1800);
+                return;
+              }
+
+              if (intent === 'TOGGLE_SETTING') {
+                const key = String(result.settingKey || '').toLowerCase();
+                const rawVal = result.settingValue;
+                let action = null;
+                if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
+                  const s = String(rawVal || '');
+                  if (/dark/i.test(s)) action = 'THEME_DARK';
+                  else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
+                  else if (/mint/i.test(s)) action = 'THEME_MINT';
+                  else action = 'THEME_PASTEL';
+                } else if (key.includes('read') || key.includes('receipt')) {
+                  action = rawVal === false || rawVal === 'false' ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
+                } else if (key.includes('wake')) {
+                  action = rawVal === false || rawVal === 'false' ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
+                }
+                this.mode = 'EXECUTING';
+                const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
+                const confirm = result.spokenReply || applied;
+                this.actionTitle = applied;
+                this.actionSubtitle = confirm;
+                this.emit();
+                this.speak(confirm);
+                this.mode = 'IDLE';
+                this.scheduleHide(2000);
+                return;
+              }
+              if (intent === 'TOGGLE_SETTING') {
+                const key = String(result.settingKey || '').toLowerCase();
+                const rawVal = result.settingValue;
+                const isOff = rawVal === false || String(rawVal).toLowerCase() === 'false' || String(rawVal).toLowerCase() === 'off';
+                const curSettings = this.cb.getSettings?.() || {};
+                let action = null;
+                if (key === 'dark_mode') {
+                  const useDark = rawVal === undefined || rawVal === null ? curSettings.theme !== 'Dark Glass' : !isOff;
+                  action = useDark ? 'THEME_DARK' : 'THEME_PASTEL';
+                } else if (key === 'theme' || /glass|lavender|mint|dark|pastel/i.test(String(rawVal || ''))) {
+                  const s = String(rawVal || '');
+                  if (/dark/i.test(s)) action = 'THEME_DARK';
+                  else if (/lavender/i.test(s)) action = 'THEME_LAVENDER';
+                  else if (/mint/i.test(s)) action = 'THEME_MINT';
+                  else action = 'THEME_PASTEL';
+                } else if (key === 'read_receipts' || key.includes('read') || key.includes('receipt')) {
+                  action = isOff ? 'READ_RECEIPTS_OFF' : 'READ_RECEIPTS_ON';
+                } else if (key === 'hey_netchat_wake' || key.includes('wake') || key.includes('hey_netchat')) {
+                  action = isOff ? 'WAKE_WORD_OFF' : 'WAKE_WORD_ON';
+                } else if (key === 'caller_announce' || key.includes('announce')) {
+                  action = isOff ? 'ANNOUNCE_CALLER_OFF' : 'ANNOUNCE_CALLER_ON';
+                } else if (key === 'call_voice_control') {
+                  action = isOff ? 'CALL_VOICE_OFF' : 'CALL_VOICE_ON';
+                } else if (key === 'last_seen') {
+                  const s = String(rawVal || '').toLowerCase();
+                  if (s.includes('nobody') || isOff) action = 'LAST_SEEN_NOBODY';
+                  else if (s.includes('contact')) action = 'LAST_SEEN_CONTACTS';
+                  else action = 'LAST_SEEN_EVERYONE';
+                } else if (key === 'chat_smart_bar') {
+                  action = isOff ? 'SMART_BAR_OFF' : 'SMART_BAR_ON';
+                } else if (key === 'auto_pilot') {
+                  action = isOff ? 'AUTO_PILOT_OFF' : 'AUTO_PILOT_ON';
+                }
+                this.mode = 'EXECUTING';
+                const applied = (action && this.cb.onUpdateSetting?.(action)) || 'Setting updated';
+                const confirm = result.spokenReply || applied;
+                this.actionTitle = applied;
+                this.actionSubtitle = confirm;
+                this.emit();
+                this.speak(confirm);
+                this.mode = 'IDLE';
+                this.scheduleHide(2000);
+                return;
+              }
+
+              if (intent === 'START_CALL' || intent === 'START_VIDEO_CALL') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const isVideo = intent === 'START_VIDEO_CALL';
+                if (!target) {
+                  this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+                  return;
+                }
+                const confirm = result.spokenReply || `${target.name} ko ${isVideo ? 'video ' : ''}call laga raha hoon.`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = isVideo ? `Video Calling ${target.name}...` : `Calling ${target.name}...`;
+                this.actionSubtitle = confirm;
+                this.emit();
+                this.speak(confirm);
+                Promise.resolve(this.cb.onStartCall?.(target, isVideo)).finally(() => {
+                  this.mode = 'IDLE';
+                  this.scheduleHide(1800);
+                });
+                return;
+              }
+
+              if (intent === 'ACCEPT_CALL') {
+                this.isIncomingMode = false;
+                this.cb.onAcceptCall?.();
+                this.mode = 'IDLE';
+                this.scheduleHide(1200);
+                return;
+              }
+
+              if (intent === 'END_CALL') {
+                this.isActiveCallMode = false;
+                this.isIncomingMode = false;
+                this.cb.onCallControl?.('END_CALL');
+                this.actionTitle = 'Call Cut';
+                this.actionSubtitle = 'Call cut kar diya hai';
+                this.emit();
+                setTimeout(() => this.speak('Call cut kar diya hai'), 300);
+                this.mode = 'IDLE';
+                this.scheduleHide(1600);
+                return;
+              }
+
+              if (intent === 'OPEN_CHAT') {
+                const target = this.resolveWebContactFromAi(result, convs, null);
+                if (target) {
+                  const confirm = result.spokenReply || `${target.name} ki chat khol raha hoon.`;
+                  this.mode = 'EXECUTING';
+                  this.cb.onNavigate?.('OPEN_CHAT', target);
+                  this.actionTitle = `Opening ${target.name}`;
+                  this.actionSubtitle = confirm;
+                  this.emit();
+                  this.speak(confirm);
+                  this.mode = 'IDLE';
+                  this.scheduleHide(1800);
+                } else {
+                  this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+                }
+                return;
+              }
+
+              if (intent === 'READ_UNREAD') {
+                this.executeParsedWebCommand(rawTranscript, { type: 'READ_UNREAD' }, convs);
+                return;
+              }
+
+              if (intent === 'SET_AUTO_PILOT') {
+                const enabled = result.autoPilotEnabled !== false;
+                const mins = Number(result.durationMinutes ?? 60);
+                const status = result.statusReason || 'Main abhi busy hoon';
+                const spoken = result.spokenReply || (enabled ? 'AI Auto-Pilot on kar diya hai.' : 'AI Auto-Pilot band kar diya hai.');
+                this.cb.onSetAutoPilot?.({ enabled, durationMinutes: mins, status });
+                this.mode = 'EXECUTING';
+                this.memoryAction = null;
+                this.actionTitle = enabled ? 'AI Auto-Pilot Active' : 'AI Auto-Pilot Off';
+                this.actionSubtitle = spoken;
+                this.emit();
+                this.speak(spoken);
+                this.mode = 'IDLE';
+                this.scheduleHide(3200);
+                return;
+              }
+              if (intent === 'AUTO_PILOT_CONFIG' || intent === 'SET_AUTO_PILOT') {
+                const enabled = result.autoPilotEnabled !== false;
+                const mins = Number(result.durationMinutes ?? 60);
+                const status = result.statusReason || 'Main abhi busy hoon';
+                const spoken = result.spokenReply || (enabled ? 'AI Auto-Pilot on kar diya hai.' : 'AI Auto-Pilot band kar diya hai.');
+                this.cb.onSetAutoPilot?.({ enabled, durationMinutes: mins, status });
+                this.mode = 'EXECUTING';
+                this.memoryAction = null;
+                this.actionTitle = enabled ? 'AI Auto-Pilot Active' : 'AI Auto-Pilot Off';
+                this.actionSubtitle = spoken;
+                this.emit();
+                this.speak(spoken);
+                this.mode = 'IDLE';
+                this.scheduleHide(3200);
+                return;
+              }
+
+              if (intent === 'CHAT_MEMORY_RECALL') {
+                const answer = result.spokenReply || 'Mujhe koi matching message nahi mila.';
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const chatId = result.matchedChatId || target?.chatId || null;
+                const messageId = result.matchedMessageId || null;
+                this.memoryAction = chatId
+                  ? {
+                    chatId,
+                    messageId,
+                    contactName: target?.name || result.targetContactName || 'Chat',
+                    snippet: result.matchedSnippet || '',
+                  }
+                  : null;
+                this.mode = 'EXECUTING';
+                this.actionTitle = 'AI Chat Memory';
+                this.actionSubtitle = answer;
+                this.emit();
+                this.speak(answer);
+                this.mode = 'IDLE';
+                this.scheduleHide(this.memoryAction ? 9500 : 5000);
+                return;
+              }
+
+              if (intent === 'GENERAL_QA') {
+                const answer = result.spokenReply || 'Haan boliye, main sun raha hoon.';
+                this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 260) });
+                this.conversationHistory.push({ role: 'assistant', content: String(answer).slice(0, 260) });
+                if (this.conversationHistory.length > 6) {
+                  this.conversationHistory = this.conversationHistory.slice(-6);
+                }
+                this.mode = 'EXECUTING';
+                this.actionTitle = 'Hey Netchat';
+                this.actionSubtitle = answer;
+                this.emit();
+                this.speak(answer, () => this.startFollowUpWindow(6000));
+                return;
+              }
+
+              this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
+            }
+
+            startFollowUpWindow(ms = 6000) {
+              if (!this.SpeechRecognitionCtor || this.isActiveCallMode || this.isIncomingMode) {
+                this.mode = 'IDLE';
+                this.scheduleHide(1800);
+                return;
+              }
+              this.isFollowUpListening = true;
+              this.mode = 'COMMAND';
+              this.isVisible = true;
+              this.actionTitle = 'Listening for follow-up...';
+              this.actionSubtitle = 'Ask anything else or give a command (6s)';
+              this.emit();
+              this.startRecognition('COMMAND');
+
+              clearTimeout(this.followUpTimer);
+              this.followUpTimer = setTimeout(() => {
+                if (this.isFollowUpListening && this.mode === 'COMMAND') {
+                  this.isFollowUpListening = false;
+                  this.stopRecognition();
+                  this.mode = 'IDLE';
+                  this.isVisible = false;
+                  this.emit();
+                  this.refreshPassiveWake();
+                }
+              }, ms);
+            }
+
+            scoreParsedWebCommand(cmd, convs) {
+              if (!cmd || cmd.type === 'UNKNOWN') return 0;
+              if (cmd.type === 'WAKE_ONLY') return 10;
+              if (cmd.contactQuery) {
+                const m = matchWebContact(cmd.contactQuery, convs);
+                if (m.bestMatch) return 100;
+                if (m.ambiguous.length) return 75;
+                return 35;
+              }
+              return 85;
+            }
+
+            processCommand(rawText) {
+              const cmd = parseBilingualVoiceCommand(rawText);
+              const convs = this.cb.getConversations?.() || [];
+              this.executeParsedWebCommand(rawText, cmd, convs);
+            }
+
+            executeParsedWebCommand(rawText, cmd, convs) {
+
+              if (cmd.type === 'WAKE_ONLY') {
+                this.mode = 'COMMAND';
+                this.actionTitle = 'Listening...';
+                this.actionSubtitle = 'Message, read unread, call, or open any screen';
+                this.emit();
+                this.speak('Yes? How can I help?', () => this.startRecognition('COMMAND'));
+                return;
+              }
+
+              if (cmd.type === 'SETTING') {
+                this.mode = 'EXECUTING';
+                const label = this.cb.onUpdateSetting?.(cmd.action) || 'Setting updated';
+                this.actionTitle = label;
+                this.actionSubtitle = 'Applied';
+                this.emit();
+                this.speak(label);
+                this.mode = 'IDLE';
+                this.scheduleHide(2000);
+                return;
+              }
+
+              if (cmd.type === 'CALL_CONTROL') {
+                this.mode = 'EXECUTING';
+                const label = this.cb.onCallControl?.(cmd.action) || 'No active call';
+                this.actionTitle = label;
+                this.actionSubtitle = 'Call control';
+                this.emit();
+                this.speak(label);
+                this.mode = 'IDLE';
+                this.scheduleHide(1800);
+                return;
+              }
+
+              if (cmd.type === 'LOCAL_DATE') {
+                const dateStr = new Intl.DateTimeFormat('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                }).format(new Date());
+                const reply = `Aaj ${dateStr} hai.`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = "Today's Date";
+                this.actionSubtitle = reply;
+                this.emit();
+                this.speak(reply, () => this.startFollowUpWindow(6000));
+                return;
+              }
+
+              if (cmd.type === 'LOCAL_TIME') {
+                const timeStr = new Intl.DateTimeFormat('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  hour12: true,
+                }).format(new Date());
+                const reply = `Abhi samay ${timeStr} ho raha hai.`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = 'Current Time';
+                this.actionSubtitle = reply;
+                this.emit();
+                this.speak(reply, () => this.startFollowUpWindow(6000));
+                return;
+              }
+
+              if (cmd.type === 'LOCAL_BATTERY') {
+                Promise.resolve(navigator.getBattery?.()).then((bat) => {
+                  const reply = bat
+                    ? `Battery ${Math.round(bat.level * 100)} percent hai${bat.charging ? ', aur charge ho rahi hai' : ''}.`
+                    : 'Battery status is browser mein available nahi hai.';
+                  this.mode = 'EXECUTING';
+                  this.actionTitle = 'Battery Status';
+                  this.actionSubtitle = reply;
+                  this.emit();
+                  this.speak(reply, () => this.startFollowUpWindow(6000));
+                }).catch(() => {
+                  this.mode = 'IDLE';
+                  this.scheduleHide(1500);
+                });
+                return;
+              }
+
+              if (cmd.type === 'DELETE_LAST') {
+                const targetConv = cmd.contactQuery ? matchWebContact(cmd.contactQuery, convs).bestMatch : null;
+                this.executeDeleteLastWebMessage(targetConv);
+                this.executeDeleteLastWebMessage(targetConv, '', {
+                  forEveryone: Boolean(cmd.forEveryone),
+                  targetDirection: cmd.targetDirection || 'ANY',
+                });
+                return;
+              }
+
+              if (cmd.type === 'READ_UNREAD') {
+                this.mode = 'EXECUTING';
+                const speech = this.cb.onReadUnread?.() || 'You have no unread messages';
+                this.actionTitle = 'Reading Unread Messages';
+                this.actionSubtitle = speech.slice(0, 80);
+                this.emit();
+                this.speak(speech);
+                this.mode = 'IDLE';
+                this.scheduleHide(4200);
+                return;
+              }
+
+              if (cmd.type === 'PROMPT_REPLY') {
+                this.pendingReplyFollowUp = true;
+                this.mode = 'AWAITING_BODY';
+                this.actionTitle = 'Reply';
+                this.actionSubtitle = 'What should your reply say?';
+                this.emit();
+                this.speak('What should your reply say?', () => this.startRecognition('AWAITING_BODY'));
+                return;
+              }
+
+              if (cmd.type === 'REPLY_LATEST') {
+                this.mode = 'EXECUTING';
+                const msg = this.cb.onReplyLatest?.(cmd.messageBody) || 'No recent sender found';
+                this.actionTitle = msg;
+                this.actionSubtitle = `"${cmd.messageBody}"`;
+                this.emit();
+                this.speak(msg);
+                this.mode = 'IDLE';
+                this.scheduleHide(2200);
+                return;
+              }
+
+              if (cmd.type === 'NAVIGATE' && cmd.dest !== 'OPEN_CHAT') {
+                this.mode = 'EXECUTING';
+                const msg = this.cb.onNavigate?.(cmd.dest) || 'Navigated';
+                this.actionTitle = msg;
+                this.actionSubtitle = 'Done';
+                this.emit();
+                this.speak(msg);
+                this.mode = 'IDLE';
+                this.scheduleHide(1600);
+                return;
+              }
+
+              if (cmd.type === 'UNKNOWN') {
+                this.mode = 'IDLE';
+                this.actionTitle = 'Offline Mode';
+                this.actionSubtitle = 'Internet connect karein Q&A ke liye; app commands offline bhi chalte hain';
+                this.emit();
+                this.speak('Internet connection nahi hai, baaki app commands kaam kar rahe hain');
+                this.scheduleHide(2600);
+                return;
+              }
+
+              const { bestMatch, ambiguous } = matchWebContact(cmd.contactQuery, convs);
+              if (bestMatch) {
+                this.executeCommand(cmd, bestMatch);
+              } else if (ambiguous.length) {
+                this.pendingDisambigCmd = cmd;
+                this.pendingCandidates = ambiguous;
+                const namesPrompt = ambiguous.slice(0, 2).map((c) => c.name || c.email).join(' or ');
+                this.mode = 'DISAMBIG';
+                this.actionTitle = 'Choose Contact';
+                this.actionSubtitle = `Did you mean ${namesPrompt}?`;
+                this.emit();
+                this.speak(`Did you mean ${namesPrompt}?`, () => this.startRecognition('DISAMBIG'));
+              } else {
+                this.mode = 'IDLE';
+                this.actionTitle = `Contact "${cmd.contactQuery}" not found`;
+                this.actionSubtitle = 'Open or save this contact in Netchat first';
+                this.emit();
+                this.speak(`Sorry, I could not find ${cmd.contactQuery} in your Netchat contacts`);
+                this.scheduleHide(2600);
+              }
+            }
+
+            executeCommand(cmd, conv) {
+              const name = conv.name || conv.email || 'Contact';
+              if (cmd.type === 'PROMPT_MESSAGE_BODY') {
+                this.pendingMsgTarget = conv;
+                this.pendingReplyFollowUp = false;
+                this.mode = 'AWAITING_BODY';
+                this.actionTitle = `Message for ${name}`;
+                this.actionSubtitle = 'What should the message say?';
+                this.emit();
+                this.speak(`What should the message to ${name} say?`, () => this.startRecognition('AWAITING_BODY'));
+              } else if (cmd.type === 'SEND_TEXT') {
+                const confirm = `${name} ko message bhej diya hai: ${cmd.messageBody}`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = `Message Sent to ${name}`;
+                this.actionSubtitle = `"${cmd.messageBody}"`;
+                this.emit();
+                this.speak(confirm);
+                Promise.resolve(this.cb.onSendText?.(conv, cmd.messageBody)).finally(() => {
+                  this.mode = 'IDLE';
+                  this.scheduleHide(2800);
+                });
+              } else if (cmd.type === 'START_CALL') {
+                const confirm = cmd.isVideo ? `${name} ko video call laga raha hoon` : `${name} ko call laga raha hoon`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = cmd.isVideo ? `Video Calling ${name}...` : `Calling ${name}...`;
+                this.actionSubtitle = confirm;
+                this.emit();
+                this.speak(confirm);
+                Promise.resolve(this.cb.onStartCall?.(conv, cmd.isVideo)).finally(() => {
+                  this.mode = 'IDLE';
+                  this.scheduleHide(1800);
+                });
+              } else if (cmd.type === 'READ_CONTACT_LAST') {
+                const msg = this.cb.onReadContactLast?.(conv) || `No recent message from ${name}`;
+                this.mode = 'EXECUTING';
+                this.actionTitle = `Message from ${name}`;
+                this.actionSubtitle = msg;
+                this.emit();
+                this.speak(msg);
+                this.mode = 'IDLE';
+                this.scheduleHide(3600);
+              } else if (cmd.type === 'NAVIGATE') {
+                this.mode = 'EXECUTING';
+                const label = this.cb.onNavigate?.('OPEN_CHAT', conv) || `Opening chat with ${name}`;
+                this.actionTitle = label;
+                this.actionSubtitle = 'Navigated';
+                this.emit();
+                this.speak(label);
+                this.mode = 'IDLE';
+                this.scheduleHide(1600);
+              } else if (cmd.type === 'SEND_TTS_VOICE') {
+                const durationSec = Math.max(1, Math.min(15, Math.ceil((cmd.spokenText.split(/\s+/).length) * 0.6)));
+                this.mode = 'EXECUTING';
+                this.actionTitle = `Voice Note Sent to ${name}`;
+                this.actionSubtitle = `"${cmd.spokenText}"`;
+                this.emit();
+                const wavBlob = synthesizeWebVoiceNoteWav(durationSec);
+                Promise.resolve(this.cb.onSendVoiceNote?.(conv, wavBlob, durationSec)).finally(() => {
+                  this.speak(cmd.spokenReplyOverride || `${name} ko voice message bhej diya hai: ${cmd.spokenText}`);
+                  this.mode = 'IDLE';
+                  this.scheduleHide(2600);
+                });
+              } else if (cmd.type === 'SEND_VOICE') {
+                this.mode = 'VOICE_NOTE';
+                this.actionTitle = `Voice Note to ${name}`;
+                this.actionSubtitle = 'Preparing microphone...';
+                this.emit();
+                this.speak('Speak your voice message now', () => this.captureAutoSilenceVoiceNote(conv, name));
+              }
+            }
+
+  async captureAutoSilenceVoiceNote(conv, name) {
+              try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = AudioCtx ? new AudioCtx() : null;
+                let analyser = null;
+                let dataArray = null;
+                if (ctx) {
+                  const src = ctx.createMediaStreamSource(stream);
+                  analyser = ctx.createAnalyser();
+                  analyser.fftSize = 256;
+                  src.connect(analyser);
+                  dataArray = new Uint8Array(analyser.frequencyBinCount);
+                }
+
+                const chunks = [];
+                const recorder = new MediaRecorder(stream);
+                recorder.ondataavailable = (e) => {
+                  if (e.data && e.data.size > 0) chunks.push(e.data);
+                };
+                recorder.start();
+                this.mode = 'VOICE_NOTE';
+                this.actionTitle = `Recording Voice Note for ${name}`;
+                this.actionSubtitle = 'Speak now — auto-sends after pause';
+                this.emit();
+
+                const startedAt = Date.now();
+                let heardSpeech = false;
+                let silenceSince = 0;
+
+                const finish = async (shouldSend) => {
+                  clearInterval(poll);
+                  this.recStopFn = null;
+                  try {
+                    if (recorder.state !== 'inactive') {
+                      await new Promise((resolve) => {
+                        recorder.onstop = resolve;
+                        recorder.stop();
+                      });
+                    }
+                  } catch { }
+                  stream.getTracks().forEach((t) => t.stop());
+                  if (ctx) ctx.close().catch(() => { });
+
+                  const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+                  if (shouldSend && chunks.length > 0) {
+                    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                    this.mode = 'EXECUTING';
+                    this.actionTitle = `Voice Note Sent to ${name}`;
+                    this.actionSubtitle = `${durationSec}s audio message`;
+                    this.emit();
+                    await this.cb.onSendVoiceNote?.(conv, blob, durationSec);
+                    this.speak(`Voice message sent to ${name}`);
+                  } else {
+                    this.actionTitle = 'Voice Note Cancelled';
+                    this.actionSubtitle = 'No speech detected';
+                    this.emit();
+                  }
+                  this.mode = 'IDLE';
+                  this.scheduleHide(2000);
+                };
+
+                this.recStopFn = finish;
+
+                const poll = setInterval(() => {
+                  const now = Date.now();
+                  let energy = 0;
+                  if (analyser && dataArray) {
+                    analyser.getByteTimeDomainData(dataArray);
+                    let sum = 0;
+                    for (let i = 0; i < dataArray.length; i++) {
+                      sum += Math.abs(dataArray[i] - 128);
+                    }
+                    energy = sum / dataArray.length;
+                  }
+                  if (energy > 3.2) {
+                    heardSpeech = true;
+                    silenceSince = 0;
+                  } else if (heardSpeech) {
+                    if (!silenceSince) silenceSince = now;
+                    if (now - silenceSince >= 1800) {
+                      finish(true);
+                      return;
+                    }
+                  } else if (now - startedAt >= 6500) {
+                    finish(false);
+                    return;
+                  }
+                  if (now - startedAt >= 60000) finish(true);
+                }, 120);
+              } catch {
+                this.mode = 'IDLE';
+                this.actionTitle = 'Microphone Permission Required';
+                this.actionSubtitle = 'Allow mic access to record voice notes';
+                this.emit();
+                this.scheduleHide(2400);
+              }
+            }
+
+            scheduleHide(ms) {
+              clearTimeout(this.hideTimer);
+              this.hideTimer = setTimeout(() => {
+                if (this.mode === 'IDLE' && !this.isIncomingMode) {
+                  this.isVisible = false;
+                  this.conversationHistory = [];
+                  this.emit();
+                  this.refreshPassiveWake();
+                }
+              }, ms);
+            }
+          }

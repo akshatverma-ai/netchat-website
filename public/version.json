@@ -4,8 +4,8 @@
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-08",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23398830,
-  "sha256": "18D3DF790848A33EF6975152EC16EBDD64CE0CB786B9724207F43D485629759A",
+  "apkSizeBytes": 23398832,
+  "sha256": "58DB55C6095DEA1BD05054D624B134B6D4B19E55B9CE96EAC619935A29720F68",
   "releaseNotes": "• Official Release v2.9.1 (Build 51)\n• Fixed Web Messaging ReferenceError: Resolved `senderName` & group scope crash when sending messages, media, or AI Twin replies on netchatx.vercel.app\n• Android FCM AI Twin Wake-Up: Incoming messages trigger AI Twin per-contact persona cloning & VIP safety alerts even when Android is in the background\n• AI Twin Race & VIP Refinement: Updated Web store emission order so per-contact persona learns from the full live thread, plus clear VIP approval prompts for payment/OTP/media requests",
   "isMandatory": false
 }
