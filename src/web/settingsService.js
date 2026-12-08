@@ -3,8 +3,8 @@ import { auth, db, applyPrivacyVisibility } from './firebaseClient.js';
 import { clearMediaDownloadCache } from './mediaService.js';
 import { clearAllAiTwinPauses } from './autoPilotService.js';
 
-const CURRENT_APP_VERSION_NAME = '2.9.0';
-const CURRENT_APP_VERSION_CODE = 50;
+const CURRENT_APP_VERSION_NAME = '2.9.1';
+const CURRENT_APP_VERSION_CODE = 51;
 
 export const DEFAULT_WEB_SETTINGS = {
   // Account & Privacy

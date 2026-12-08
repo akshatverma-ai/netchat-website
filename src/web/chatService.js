@@ -126,36 +126,48 @@ export async function ensureFirestoreChat(senderUid, recipientUid, lastText = ''
   return chatId;
 }
 
-export async function sendTextMessage({ chatId, recipientUid, text, replyTo = null }) {
+export async function sendTextMessage({ chatId = null, recipientUid, text, replyTo = null, senderName = '' }) {
   const user = auth.currentUser;
   if (!user) throw new Error('Please sign in first.');
   const trimmed = (text || '').trim();
   if (!trimmed) return null;
 
+  const isGroup = Boolean(chatId && String(chatId).startsWith('grp_'));
+  const resolvedSenderName = (senderName || user.displayName || user.email?.split('@')[0] || 'User').slice(0, 60);
   const msgId = `msg_${crypto.randomUUID().slice(0, 8)}`;
-  const effectiveChatId = getDeterministicChatId(user.uid, recipientUid);
+  const effectiveChatId = isGroup ? chatId : getDeterministicChatId(user.uid, recipientUid);
 
-  // Fire parallel instant FCM push without waiting sequentially for Firestore acks
-  notifyChatMessage({
-    chatId: effectiveChatId,
-    messageId: msgId,
-    recipientUid,
-    senderName: (user.displayName || user.email?.split('@')[0] || 'Netchat User').slice(0, 60),
-    senderPhotoUrl: user.photoURL || '',
-    messageType: 'TEXT',
-    text: trimmed.slice(0, 140),
-  }).catch(() => { });
-
-  await ensureFirestoreChat(user.uid, recipientUid, trimmed);
+  if (!isGroup) {
+    // Fire parallel instant FCM push without waiting sequentially for Firestore acks
+    notifyChatMessage({
+      chatId: effectiveChatId,
+      messageId: msgId,
+      recipientUid,
+      senderName: resolvedSenderName,
+      senderPhotoUrl: user.photoURL || '',
+      messageType: 'TEXT',
+      text: trimmed.slice(0, 140),
+    }).catch(() => { });
+    await ensureFirestoreChat(user.uid, recipientUid, trimmed);
+  } else {
+    await updateDoc(doc(db, 'chats', effectiveChatId), {
+      lastMessageText: trimmed.slice(0, 300),
+      lastMessageAt: Timestamp.now(),
+      lastSenderId: user.uid,
+      lastSenderName: resolvedSenderName,
+      updatedAt: Timestamp.now(),
+    }).catch(() => { });
+  }
   const now = Timestamp.now();
 
   const payload = {
     id: msgId,
     chatId: effectiveChatId,
     senderId: user.uid,
-    recipientId: recipientUid,
+    recipientId: isGroup ? effectiveChatId : recipientUid,
     text: trimmed.slice(0, 5000),
     type: 'TEXT',
+    senderName: resolvedSenderName,
     createdAt: now,
     updatedAt: now,
     edited: false,
@@ -166,9 +178,6 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
 
   if (user.email) {
     payload.senderEmail = user.email.trim().toLowerCase();
-  }
-  if (senderName || isGroup) {
-    payload.senderName = (senderName || user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 60);
   }
   if (replyTo?.id) {
     payload.replyTo = {
@@ -768,6 +777,9 @@ export class NetchatWebStore {
             [`lastReadBy.${this.uid}`]: Timestamp.now(),
           }).catch(() => { });
         }
+        this.messagesMap.set(chatId, list);
+        this.emit();
+
         const isFirstSnapshot = !this.initialChatSnapshotsDone.has(chatId);
         if (isFirstSnapshot) {
           this.initialChatSnapshotsDone.add(chatId);
@@ -790,8 +802,6 @@ export class NetchatWebStore {
             }
           }
         }
-        this.messagesMap.set(chatId, list);
-        this.emit();
       },
       (err) => console.warn(`[NetchatWeb] Messages listener error (${chatId}):`, err?.message)
     );

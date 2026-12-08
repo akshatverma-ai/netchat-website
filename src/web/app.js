@@ -3847,8 +3847,8 @@ window.addEventListener('beforeunload', () => {
           replyText = enforceWebTextOnlyReply(replyText, contactPersona, senderName);
           if (isVipAlert) {
             const vipMsg = vipReason === 'MEDIA_REQUEST'
-              ? `${senderName} ne photo/file ke liye poochha hai — Take Over karein`
-              : `${senderName} ne paise/OTP ke baare mein poochha hai — Take Over karein`;
+              ? `${senderName} ne photo / file maanga hai — Approve ya Reply karein`
+              : `${senderName} ne paise / OTP maange hain — Approve ya Reply karein`;
             showToast(`⚠️ VIP Alert: ${vipMsg}`);
             if ('Notification' in window && Notification.permission === 'granted') {
               try { new Notification(`⚠️ AI Twin VIP Alert • ${senderName}`, { body: vipMsg }); } catch {}
@@ -3859,6 +3859,7 @@ window.addEventListener('beforeunload', () => {
             chatId: incomingMsg.chatId,
             recipientUid: incomingMsg.senderId,
             text: `✨ Auto-Pilot • ${replyText}`,
+            senderName: myName,
           });
           recordAiTwinReplyInChat(incomingMsg.chatId);
           appendAutoPilotLog(currentUser.uid, {
@@ -3878,7 +3879,9 @@ window.addEventListener('beforeunload', () => {
           if (appState.activeChatId === incomingMsg.chatId) {
             renderAiTwinBanner(getActiveConversation());
           }
-        } catch {}
+        } catch (err) {
+          console.warn('[AI Twin] Auto-reply failed:', err?.message || err);
+        }
       }
     );
     store.start();

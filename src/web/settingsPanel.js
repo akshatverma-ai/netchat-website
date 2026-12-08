@@ -103,9 +103,9 @@ export function renderFullSettingsTab(host, ctx) {
     const remLabel = ap.enabled
       ? (ap.untilMs > 0
         ? `Active • ${(() => {
-            const m = Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000));
-            return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
-          })()}`
+          const m = Math.max(1, Math.ceil((ap.untilMs - Date.now()) / 60000));
+          return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
+        })()}`
         : 'Active • Until turned off')
       : 'Off • Say "1 ghante ke liye auto-reply laga do"';
     const durLabel =
@@ -279,7 +279,7 @@ export function renderFullSettingsTab(host, ctx) {
       bodyHtml = `
         <div class="nc-glass-card nc-settings-group">
           <div class="nc-settings-sec-title">UPDATES &amp; ABOUT</div>
-          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.9.0 • Tap to check latest APK &amp; release', 'Check')}
+          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.9.1 • Tap to check latest APK &amp; release', 'Check')}
           <div class="nc-settings-row" style="cursor:default;">
             <div style="flex:1;">
               <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
@@ -301,7 +301,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>${esc(CATEGORY_TITLES[activeCategory] || 'Settings & Profile')}</h2>
           </div>
-          <span class="nc-verified-pill">v2.9.0</span>
+          <span class="nc-verified-pill">v2.9.1</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">
