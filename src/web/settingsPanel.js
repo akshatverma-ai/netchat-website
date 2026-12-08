@@ -279,7 +279,7 @@ export function renderFullSettingsTab(host, ctx) {
       bodyHtml = `
         <div class="nc-glass-card nc-settings-group">
           <div class="nc-settings-sec-title">UPDATES &amp; ABOUT</div>
-          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.7.1 • Tap to check latest APK &amp; release', 'Check')}
+          ${renderNavRow('checkUpdatesBtn', 'Check for Updates', 'Installed Web/Desktop v2.8.0 • Tap to check latest APK &amp; release', 'Check')}
           <div class="nc-settings-row" style="cursor:default;">
             <div style="flex:1;">
               <div class="nc-settings-row-title">Encryption &amp; Identity Fingerprint</div>
@@ -301,7 +301,7 @@ export function renderFullSettingsTab(host, ctx) {
             </button>
             <h2>${esc(CATEGORY_TITLES[activeCategory] || 'Settings & Profile')}</h2>
           </div>
-          <span class="nc-verified-pill">v2.7.1</span>
+          <span class="nc-verified-pill">v2.8.0</span>
         </div>
 
         <div class="nc-scroll-body" style="padding-bottom:28px;">

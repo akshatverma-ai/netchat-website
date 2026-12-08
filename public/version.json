@@ -1,11 +1,11 @@
 {
-  "versionName": "2.7.1",
-  "versionCode": 48,
+  "versionName": "2.8.0",
+  "versionCode": 49,
   "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-07",
+  "releaseDate": "2026-12-08",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23333295,
-  "sha256": "53CD6C4C76EE42065D50D3E9DD0C2A7333FC7C6E8F2D2CA188AE2908577C165F",
-  "releaseNotes": "• Official Release v2.7.1 (Build 48)\n• Live Sidebar Rail DP Sync: Bottom-left navigation rail avatar now syncs directly with your live profile photo across Android & Web\n• Contact Name Disambiguation Priority: Named contacts (\"Akshu Verma\") now strictly rank above email-only entries (\"vermaakshu813@gmail.com\")\n• WhatsApp-Style Contact Profile Screen: Tap any contact header or (i) button to view large DP, live Bio synced via Firestore, shared media/links, Audio/Video call, and Share Contact card\n• Unread Badge Auto-Clear: Opening or resuming a chat immediately resets unread badges in SQLite and Firestore even when Read Receipts are off\n• Chat Date Separator Pills: Dynamic Today, Yesterday, and full date (7 Dec 2026) dividers grouped by calendar day",
+  "apkSizeBytes": 23382450,
+  "sha256": "757D94378129BC29A136D36948DCC3235E3A75E12E0C999F61770DCD529BC07B",
+  "releaseNotes": "• Official Release v2.8.0 (Build 49)\n• One-Shot Far-Field \"Hey Netchat\": Instant first-partial-frame trigger with AutomaticGainControl, NoiseSuppressor & multilingual phonetic matching (English, Hinglish & Hindi Devanagari) while never interrupting background videos or music\n• WhatsApp-Style Groups Across Android & Web: 2-step creation (member picker + Group DP & subject), pastel sender names in group bubbles, @mention autocomplete, Group Info with Admin badges, Make/Dismiss Admin, Remove Member, Add Members, Only Admins Can Send toggle & Copy/Share Invite Link\n• Cleaner Chats Screen: Removed Groups chip so Chats filter shows All, Unread, and Favorites\n• 60/120 FPS Smoothness & 0ms Cache Loads: SQLite/localStorage instant cache hydration while Firestore syncs on Dispatchers.IO, Coil hardware avatar pre-warming & stable LazyColumn keys",
   "isMandatory": false
 }

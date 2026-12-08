@@ -167,6 +167,9 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
   if (user.email) {
     payload.senderEmail = user.email.trim().toLowerCase();
   }
+  if (senderName || isGroup) {
+    payload.senderName = (senderName || user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 60);
+  }
   if (replyTo?.id) {
     payload.replyTo = {
       id: String(replyTo.id),
@@ -180,11 +183,13 @@ export async function sendTextMessage({ chatId, recipientUid, text, replyTo = nu
 }
 
 export async function sendMediaMessage({
+  chatId = null,
   recipientUid,
   file,
   mediaType,
   durationSeconds = 0,
   replyTo = null,
+  senderName = '',
   onProgress,
 }) {
   const user = auth.currentUser;
@@ -202,8 +207,21 @@ export async function sendMediaMessage({
   };
   const previewText = (labels[mediaType] || '📎 Attachment').slice(0, 500);
 
-  // Parent chat doc MUST exist in Firestore before Supabase Edge Function checks participant authorization
-  const effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, previewText);
+  const isGroup = Boolean(chatId && String(chatId).startsWith('grp_'));
+  let effectiveChatId;
+  if (isGroup) {
+    effectiveChatId = chatId;
+    await updateDoc(doc(db, 'chats', chatId), {
+      lastMessageText: previewText,
+      lastMessageAt: Timestamp.now(),
+      lastSenderId: user.uid,
+      lastSenderName: (senderName || user.displayName || 'Member').slice(0, 60),
+      updatedAt: Timestamp.now(),
+    }).catch(() => {});
+  } else {
+    // Parent chat doc MUST exist in Firestore before media authorization check
+    effectiveChatId = await ensureFirestoreChat(user.uid, recipientUid, previewText);
+  }
 
   const uploaded = await uploadMediaFile({
     chatId: effectiveChatId,
@@ -247,6 +265,9 @@ export async function sendMediaMessage({
   }
   if (user.email) {
     payload.senderEmail = user.email.trim().toLowerCase();
+  }
+  if (senderName || isGroup) {
+    payload.senderName = (senderName || user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 60);
   }
   if (replyTo?.id) {
     payload.replyTo = {
@@ -600,6 +621,10 @@ export class NetchatWebStore {
         const nextChats = new Map();
         snapshot.forEach((d) => {
           const data = d.data() || {};
+          if (data.isGroup === true || d.id.startsWith('grp_')) {
+            this.ensureMessagesListener(d.id);
+            return;
+          }
           const participants = Array.isArray(data.participants) ? data.participants : [];
           const peerUid = participants.find((p) => p !== this.uid);
           if (!peerUid) return;

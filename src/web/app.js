@@ -49,6 +49,18 @@ import {
   blockUser,
 } from './settingsService.js';
 import { renderFullSettingsTab } from './settingsPanel.js';
+import {
+  loadCachedGroups,
+  observeUserGroups,
+  createGroup,
+  sendGroupTextMessage,
+  updateGroupInfo,
+  addGroupMembers,
+  setGroupMemberAdmin,
+  removeGroupMember,
+  setGroupOnlyAdminsCanSend,
+  joinGroupByInviteCode,
+} from './groupService.js';
 
 const rootEl = document.getElementById('netchatWebRoot');
 const mediaPickerInput = document.getElementById('mediaPickerInput');
@@ -66,6 +78,7 @@ let typingTimeout = null;
 const handledAutoPilotMsgIds = new Set();
 let autoPilotTickerId = null;
 let profileDocUnsub = null;
+let groupsUnsub = null;
 
 let appState = {
   activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
@@ -401,7 +414,10 @@ function renderWorkspaceSkeleton() {
             <button type="button" id="cancelReplyBtn" class="nc-icon-btn" style="width:28px; height:28px;">✕</button>
           </div>
 
-          <div class="nc-composer">
+          <div id="groupMentionBar" style="display:none; padding:6px 12px; gap:6px; overflow-x:auto; border-top:1px solid var(--nc-glass-border); background:var(--nc-glass-white);"></div>
+          <div id="composerLockedBanner" style="display:none; padding:12px 16px; text-align:center; font-size:12.5px; font-weight:600; color:var(--nc-text-dim); border-top:1px solid var(--nc-glass-border); background:var(--nc-glass-white);">Only group admins can send messages</div>
+
+          <div id="chatComposerRow" class="nc-composer">
             <button type="button" id="attachMediaBtn" class="nc-composer-plus" title="Attach Photo or Video">
               <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14"/>
@@ -788,7 +804,6 @@ function renderChatsTabScreen(host) {
         <button type="button" class="nc-tab-pill ${appState.filter === 'unread' ? 'active' : ''}" data-chat-filter="unread">
           Unread ${unreadCount > 0 ? `<span class="nc-chip-badge">${unreadCount}</span>` : ''}
         </button>
-        <button type="button" class="nc-tab-pill ${appState.filter === 'groups' ? 'active' : ''}" data-chat-filter="groups">Groups</button>
         <button type="button" class="nc-tab-pill ${appState.filter === 'favorites' ? 'active' : ''}" data-chat-filter="favorites">Favorites</button>
       </div>
       ${apPillHtml}
@@ -1004,8 +1019,14 @@ function renderNearbyTabScreen(host) {
 /* ---- Tab 4: UpdatesScreen.kt (Groups & Mesh Updates) ---- */
 function renderGroupsTabScreen(host) {
   const q = appState.groupsSearch.trim().toLowerCase();
-  const filteredGroups = appState.groups.filter((g) => !q || g.name.toLowerCase().includes(q));
   const isStatusTab = appState.groupsFilter === 'status_updates';
+  const isJoinTab = appState.groupsFilter === 'join_requests';
+  const isAdminOnly = appState.groupsFilter === 'my_groups';
+  const filteredGroups = (appState.groups || []).filter((g) => {
+    if (isAdminOnly && !(g.adminIds || []).includes(currentUser?.uid)) return false;
+    if (!q) return true;
+    return (g.name || '').toLowerCase().includes(q) || (g.description || '').toLowerCase().includes(q);
+  });
 
   let bodyHtml = '';
   if (isStatusTab) {
@@ -1050,6 +1071,17 @@ function renderGroupsTabScreen(host) {
         ${statusCards}
       </div>
     `;
+  } else if (isJoinTab) {
+    bodyHtml = `
+      <div class="nc-scroll-body">
+        <div class="nc-glass-card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+          <div style="font-size:15px; font-weight:700; color:var(--nc-text);">Join Group via Invite Link</div>
+          <div style="font-size:12.5px; color:var(--nc-text-dim);">Paste a Netchat group invite URL (e.g. netchatx.vercel.app/app?join=grp_...) or Group ID to join immediately.</div>
+          <input type="text" id="joinInviteInput" class="nc-input" placeholder="Paste invite link or grp_...">
+          <button type="button" id="joinInviteSubmitBtn" class="nc-btn-primary" style="height:40px;">Join Group</button>
+        </div>
+      </div>
+    `;
   } else if (filteredGroups.length === 0) {
     bodyHtml = `
       <div class="nc-empty-state">
@@ -1059,23 +1091,32 @@ function renderGroupsTabScreen(host) {
           </svg>
         </div>
         <h3>${q ? 'No Matching Groups' : 'No Groups Joined'}</h3>
-        <p>${q ? `No channel matched "${escapeHtml(appState.groupsSearch)}".` : 'Create or join decentralized mesh channels to communicate in groups.'}</p>
+        <p>${q ? `No group matched "${escapeHtml(appState.groupsSearch)}".` : 'Create a WhatsApp-style Netchat group with contacts or join via invite link.'}</p>
         <button type="button" id="emptyCreateGroupBtn" class="nc-btn-primary">Create Group</button>
       </div>
     `;
   } else {
     bodyHtml = `<div class="nc-scroll-body">${filteredGroups
-      .map(
-        (g) => `
-      <div class="nc-glass-card" style="display:flex; align-items:center; gap:12px; padding:12px 14px;">
-        <div class="nc-avatar" style="width:46px; height:46px; font-size:16px; background:var(--nc-purple);">${escapeHtml((g.name?.[0] || 'G').toUpperCase())}</div>
+      .map((g) => {
+        const avatarInner = g.photoURL
+          ? `<img src="${escapeHtml(g.photoURL)}" alt="${escapeHtml(g.name)}">`
+          : escapeHtml((g.name?.[0] || 'G').toUpperCase());
+        const preview = g.lastMessageText
+          ? `${g.lastSenderName ? `${g.lastSenderName}: ` : ''}${g.lastMessageText}`
+          : `${(g.memberIds || []).length} members • Tap to chat`;
+        return `
+      <div class="nc-glass-card nc-group-card" data-group-id="${escapeHtml(g.id)}" style="display:flex; align-items:center; gap:12px; padding:12px 14px; cursor:pointer;">
+        <div class="nc-avatar" style="width:46px; height:46px; font-size:16px; background:${escapeHtml(g.avatarColorHex || 'var(--nc-purple)')};">${avatarInner}</div>
         <div style="flex:1; min-width:0;">
-          <div style="font-size:15px; font-weight:700; color:var(--nc-text);">${escapeHtml(g.name)}</div>
-          <div style="font-size:12px; color:var(--nc-text-dim);">${escapeHtml(g.membersText || 'Encrypted mesh channel')}</div>
+          <div style="font-size:15px; font-weight:700; color:var(--nc-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</div>
+          <div style="font-size:12px; color:var(--nc-text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(preview)}</div>
         </div>
-        <span style="font-size:11px; color:var(--nc-text-muted);">${formatTime(g.at)}</span>
-      </div>`
-      )
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px; flex-shrink:0;">
+          <span style="font-size:11px; color:var(--nc-text-muted);">${formatTime(g.lastMessageAt)}</span>
+          <span style="font-size:10px; font-weight:700; color:var(--nc-purple);">${(g.memberIds || []).length} members</span>
+        </div>
+      </div>`;
+      })
       .join('')}</div>`;
   }
 
@@ -1100,8 +1141,8 @@ function renderGroupsTabScreen(host) {
 
       <div class="nc-filter-tabs">
         <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'all' ? 'active' : ''}" data-grp-filter="all">All</button>
-        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'my_groups' ? 'active' : ''}" data-grp-filter="my_groups">My Groups</button>
-        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'join_requests' ? 'active' : ''}" data-grp-filter="join_requests">Join Requests</button>
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'my_groups' ? 'active' : ''}" data-grp-filter="my_groups">My Admin Groups</button>
+        <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'join_requests' ? 'active' : ''}" data-grp-filter="join_requests">Join by Link</button>
         <button type="button" class="nc-tab-pill ${appState.groupsFilter === 'status_updates' ? 'active' : ''}" data-grp-filter="status_updates">
           Mesh Updates ${appState.statusUpdates.length > 0 ? `<span class="nc-chip-badge">${appState.statusUpdates.length}</span>` : ''}
         </button>
@@ -1109,7 +1150,7 @@ function renderGroupsTabScreen(host) {
 
       ${bodyHtml}
 
-      <button type="button" id="groupsFabBtn" class="nc-screen-fab" title="${isStatusTab ? 'Broadcast Status' : 'Create Group'}">
+      <button type="button" id="groupsFabBtn" class="nc-screen-fab" title="${isStatusTab ? 'Broadcast Status' : 'New Group'}">
         <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path d="M12 5v14M5 12h14"/>
         </svg>
@@ -1126,6 +1167,29 @@ function renderGroupsTabScreen(host) {
       appState.groupsFilter = btn.dataset.grpFilter || 'all';
       renderGroupsTabScreen(host);
     });
+  });
+  host.querySelectorAll('.nc-group-card[data-group-id]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const gId = card.dataset.groupId;
+      if (gId) {
+        store?.ensureMessagesListener?.(gId);
+        openChatInUi(gId);
+      }
+    });
+  });
+  document.getElementById('joinInviteSubmitBtn')?.addEventListener('click', async () => {
+    const code = document.getElementById('joinInviteInput')?.value?.trim();
+    if (!code) return;
+    try {
+      const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Member';
+      const joinedId = await joinGroupByInviteCode(code, myName);
+      showToast('Joined group!');
+      appState.groupsFilter = 'all';
+      store?.ensureMessagesListener?.(joinedId);
+      openChatInUi(joinedId);
+    } catch (err) {
+      showToast(err?.message || 'Could not join group');
+    }
   });
   document.getElementById('groupsTuneBtn')?.addEventListener('click', openBroadcastStatusModal);
   document.getElementById('broadcastCardBtn')?.addEventListener('click', openBroadcastStatusModal);
@@ -1298,23 +1362,134 @@ function openStartCallModal() {
 }
 
 function openCreateGroupModal() {
-  openAppModal(`
-    <h3>Create Encrypted Group</h3>
-    <p>Create a decentralized mesh channel.</p>
-    <input type="text" id="newGroupNameInput" class="nc-input" placeholder="Group channel name" style="margin-bottom:14px;">
-    <div style="display:flex; justify-content:flex-end; gap:10px;">
-      <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
-      <button type="button" id="confirmCreateGroupBtn" class="nc-btn-primary" style="height:40px;">Create</button>
-    </div>
-  `);
-  document.getElementById('confirmCreateGroupBtn')?.addEventListener('click', () => {
-    const name = document.getElementById('newGroupNameInput')?.value?.trim();
-    if (!name) return;
-    appState.groups.unshift({ id: `grp_${Date.now()}`, name, membersText: '1 member', at: Date.now() });
-    saveUserGroupsAndStatuses();
-    closeAppModal();
-    renderActiveTabPane();
-  });
+  const allConvs = (appState.conversations || []).filter((c) => c.peerUid && c.peerUid !== currentUser?.uid);
+  const selectedUids = new Set();
+  let filterQ = '';
+
+  const renderStep1 = () => {
+    const filtered = allConvs.filter((c) => !filterQ || (c.name || '').toLowerCase().includes(filterQ) || (c.email || '').toLowerCase().includes(filterQ));
+    const chipsHtml = selectedUids.size
+      ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          ${Array.from(selectedUids).map((uid) => {
+            const c = allConvs.find((x) => x.peerUid === uid);
+            return `<span class="nc-voice-chip" data-rm-uid="${escapeHtml(uid)}" style="cursor:pointer;">${escapeHtml(c?.name || 'Member')} ✕</span>`;
+          }).join('')}
+        </div>`
+      : '';
+    openAppModal(`
+      <h3>New Group • Select Members</h3>
+      <p style="font-size:12.5px;color:var(--nc-text-dim);margin-bottom:8px;">${selectedUids.size} selected</p>
+      <input type="text" id="grpMemberSearch" class="nc-input" value="${escapeHtml(filterQ)}" placeholder="Search contacts..." style="margin-bottom:8px;">
+      ${chipsHtml}
+      <div style="max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+        ${filtered.length === 0
+          ? '<div style="font-size:12.5px;color:var(--nc-text-dim);padding:8px 0;">No saved contacts match.</div>'
+          : filtered.map((c) => `
+            <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);cursor:pointer;">
+              <input type="checkbox" class="grp-pick-cb" value="${escapeHtml(c.peerUid)}" ${selectedUids.has(c.peerUid) ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--nc-purple);">
+              <div style="flex:1;min-width:0;">
+                <div style="font-weight:700;font-size:13.5px;">${escapeHtml(c.name)}</div>
+                <div style="font-size:11.5px;color:var(--nc-text-dim);">${escapeHtml(c.email || '')}</div>
+              </div>
+            </label>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+        <button type="button" id="grpStep1NextBtn" class="nc-btn-primary" style="height:38px;">Next →</button>
+      </div>
+    `);
+    document.getElementById('grpMemberSearch')?.addEventListener('input', (e) => {
+      filterQ = (e.target.value || '').trim().toLowerCase();
+      renderStep1();
+      const el = document.getElementById('grpMemberSearch');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    });
+    document.querySelectorAll('.grp-pick-cb').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedUids.add(cb.value);
+        else selectedUids.delete(cb.value);
+        renderStep1();
+      });
+    });
+    document.querySelectorAll('[data-rm-uid]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        selectedUids.delete(chip.dataset.rmUid);
+        renderStep1();
+      });
+    });
+    document.getElementById('grpStep1NextBtn')?.addEventListener('click', () => {
+      if (selectedUids.size === 0) {
+        showToast('Select at least 1 contact');
+        return;
+      }
+      renderStep2();
+    });
+  };
+
+  let pickedPhotoFile = null;
+  let pickedPreviewUrl = '';
+  const renderStep2 = () => {
+    const pickedMembers = allConvs.filter((c) => selectedUids.has(c.peerUid));
+    openAppModal(`
+      <h3>New Group • Group Info</h3>
+      <div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px;">
+        <label style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;">
+          <div class="nc-avatar" style="width:64px;height:64px;font-size:24px;background:var(--nc-purple);">
+            ${pickedPreviewUrl ? `<img src="${escapeHtml(pickedPreviewUrl)}" alt="DP">` : '📷'}
+          </div>
+          <span style="font-size:11px;font-weight:700;color:var(--nc-purple);">Group Photo</span>
+          <input type="file" id="grpDpFileInput" accept="image/*" style="display:none;">
+        </label>
+        <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+          <input type="text" id="newGroupNameInput" class="nc-input" placeholder="Group Subject (required)">
+          <input type="text" id="newGroupDescInput" class="nc-input" placeholder="Description (optional)">
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--nc-text-dim);margin-bottom:12px;">Members (${pickedMembers.length + 1}): You, ${escapeHtml(pickedMembers.map((m) => m.name).join(', '))}</div>
+      <div style="display:flex;justify-content:space-between;gap:10px;">
+        <button type="button" id="grpStep2BackBtn" class="nc-btn-secondary">← Back</button>
+        <button type="button" id="confirmCreateGroupBtn" class="nc-btn-primary" style="height:40px;">Create Group</button>
+      </div>
+    `);
+    document.getElementById('grpDpFileInput')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      pickedPhotoFile = f;
+      pickedPreviewUrl = URL.createObjectURL(f);
+      renderStep2();
+    });
+    document.getElementById('grpStep2BackBtn')?.addEventListener('click', renderStep1);
+    document.getElementById('confirmCreateGroupBtn')?.addEventListener('click', async () => {
+      const name = document.getElementById('newGroupNameInput')?.value?.trim();
+      const description = document.getElementById('newGroupDescInput')?.value?.trim() || '';
+      if (!name) {
+        showToast('Enter a group name');
+        return;
+      }
+      const btn = document.getElementById('confirmCreateGroupBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
+      try {
+        const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'You';
+        const gId = await createGroup({
+          name,
+          description,
+          memberConvs: pickedMembers,
+          photoFile: pickedPhotoFile,
+          senderName: myName,
+        });
+        closeAppModal();
+        store?.ensureMessagesListener?.(gId);
+        showToast(`Created "${name}"`);
+        switchTab('groups');
+        openChatInUi(gId);
+      } catch (err) {
+        showToast(err?.message || 'Could not create group');
+        if (btn) { btn.disabled = false; btn.textContent = 'Create Group'; }
+      }
+    });
+  };
+
+  renderStep1();
 }
 
 function openBroadcastStatusModal() {
@@ -1470,13 +1645,25 @@ function bindWorkspaceEvents() {
     inputEl.style.height = 'auto';
     setTypingStatus(activeConv.chatId, false);
 
+    const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Member';
     try {
-      await sendTextMessage({
-        chatId: activeConv.chatId,
-        recipientUid: activeConv.peerUid,
-        text,
-        replyTo,
-      });
+      if (activeConv.isGroup) {
+        await sendGroupTextMessage({
+          groupId: activeConv.chatId,
+          text,
+          replyTo,
+          senderName: myName,
+        });
+      } else {
+        await sendTextMessage({
+          chatId: activeConv.chatId,
+          recipientUid: activeConv.peerUid,
+          text,
+          replyTo,
+        });
+      }
+      const mBar = document.getElementById('groupMentionBar');
+      if (mBar) { mBar.style.display = 'none'; mBar.innerHTML = ''; }
       if (getWebSettings(currentUser?.uid).conversationTones !== false) {
         playConversationTone(true);
       }
@@ -1499,9 +1686,12 @@ function bindWorkspaceEvents() {
     inputEl.style.height = `${Math.min(112, inputEl.scrollHeight)}px`;
     const activeConv = getActiveConversation();
     if (activeConv) {
-      setTypingStatus(activeConv.chatId, inputEl.value.trim().length > 0);
-      clearTimeout(typingTimeout);
-      typingTimeout = setTimeout(() => setTypingStatus(activeConv.chatId, false), 3000);
+      if (!activeConv.isGroup) {
+        setTypingStatus(activeConv.chatId, inputEl.value.trim().length > 0);
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => setTypingStatus(activeConv.chatId, false), 3000);
+      }
+      renderGroupMentionBar(activeConv, inputEl);
     }
   });
 
@@ -1553,8 +1743,16 @@ function bindWorkspaceEvents() {
 
   document.getElementById('voiceCallBtn')?.addEventListener('click', () => initiateWebRtcCall(false));
   document.getElementById('videoCallBtn')?.addEventListener('click', () => initiateWebRtcCall(true));
-  document.getElementById('peerHeaderProfileTrigger')?.addEventListener('click', () => openContactInfoModal(getActiveConversation()));
-  document.getElementById('peerInfoBtn')?.addEventListener('click', () => openContactInfoModal(getActiveConversation()));
+  document.getElementById('peerHeaderProfileTrigger')?.addEventListener('click', () => {
+    const c = getActiveConversation();
+    if (c?.isGroup) openGroupInfoModal(c.group);
+    else openContactInfoModal(c);
+  });
+  document.getElementById('peerInfoBtn')?.addEventListener('click', () => {
+    const c = getActiveConversation();
+    if (c?.isGroup) openGroupInfoModal(c.group);
+    else openContactInfoModal(c);
+  });
   document.getElementById('acceptCallBtn')?.addEventListener('click', async () => {
     try {
       await callController?.acceptIncomingCall();
@@ -1813,11 +2011,14 @@ async function handleFileUpload(rawFile, forcedType = null) {
   if (uploadPct) uploadPct.textContent = '0%';
 
   try {
+    const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Member';
     await sendMediaMessage({
+      chatId: conv.chatId,
       recipientUid: conv.peerUid,
       file: fileToUpload,
       mediaType,
       replyTo: appState.replyTo,
+      senderName: myName,
       onProgress: (pct) => {
         if (uploadPct) uploadPct.textContent = `${pct}%`;
       },
@@ -1887,13 +2088,13 @@ async function stopVoiceRecording(shouldSend) {
   try {
     const rawBlob = new Blob(recordedChunks, { type: recorder.mimeType || 'audio/webm' });
     const wavFile = await convertAudioBlobToWav(rawBlob);
-    await handleFileUploadWithVoiceDuration(conv.peerUid, wavFile, duration);
+    await handleFileUploadWithVoiceDuration(conv.chatId, conv.peerUid, wavFile, duration);
   } catch (err) {
     showToast(err?.message || 'Failed to encode voice message');
   }
 }
 
-async function handleFileUploadWithVoiceDuration(recipientUid, wavFile, durationSeconds) {
+async function handleFileUploadWithVoiceDuration(chatId, recipientUid, wavFile, durationSeconds) {
   const uploadBar = document.getElementById('uploadBar');
   const uploadLabel = document.getElementById('uploadBarLabel');
   const uploadPct = document.getElementById('uploadBarPct');
@@ -1901,11 +2102,14 @@ async function handleFileUploadWithVoiceDuration(recipientUid, wavFile, duration
   if (uploadLabel) uploadLabel.textContent = 'Uploading voice note...';
 
   try {
+    const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Member';
     await sendMediaMessage({
+      chatId,
       recipientUid,
       file: wavFile,
       mediaType: 'VOICE',
       durationSeconds,
+      senderName: myName,
       onProgress: (pct) => {
         if (uploadPct) uploadPct.textContent = `${pct}%`;
       },
@@ -1938,10 +2142,68 @@ async function initiateWebRtcCall(isVideo) {
 /* ================= CHAT LIST & CHAT DETAIL RENDERING ================= */
 function getActiveConversation() {
   if (!appState.activeChatId) return null;
-  return appState.conversations.find((c) => c.chatId === appState.activeChatId) || null;
+  const direct = appState.conversations.find((c) => c.chatId === appState.activeChatId);
+  if (direct) return direct;
+  const grp = (appState.groups || []).find((g) => g.id === appState.activeChatId);
+  if (grp) {
+    return {
+      chatId: grp.id,
+      peerUid: grp.id,
+      name: grp.name || 'Group',
+      email: '',
+      photoURL: grp.photoURL || '',
+      color: grp.avatarColorHex || '#8B5CF6',
+      isSaved: true,
+      isOnline: false,
+      lastSeen: 0,
+      isGroup: true,
+      group: grp,
+    };
+  }
+  return null;
+}
+
+function renderGroupMentionBar(conv, inputEl) {
+  const bar = document.getElementById('groupMentionBar');
+  if (!bar) return;
+  if (!conv?.isGroup || !inputEl) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const val = inputEl.value || '';
+  const match = val.match(/(?:^|\s)@([a-zA-Z0-9._-]*)$/);
+  if (!match) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const q = match[1].toLowerCase();
+  const cands = (conv.group?.members || []).filter(
+    (m) => m.uid !== currentUser?.uid && (!q || (m.name || '').toLowerCase().includes(q))
+  ).slice(0, 6);
+  if (!cands.length) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  bar.style.display = 'flex';
+  bar.innerHTML = cands
+    .map((m) => `<button type="button" class="nc-voice-chip" data-mention-name="${escapeHtml(m.name)}" style="flex-shrink:0;">@${escapeHtml(m.name)}</button>`)
+    .join('');
+  bar.querySelectorAll('[data-mention-name]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tag = `@${btn.dataset.mentionName} `;
+      inputEl.value = val.replace(/@([a-zA-Z0-9._-]*)$/, tag);
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      inputEl.focus();
+    });
+  });
 }
 
 function openChatInUi(chatId) {
+  store?.ensureMessagesListener?.(chatId);
   store?.setActiveChat(chatId);
   document.getElementById('ncAppShell')?.classList.add('chat-open');
 
@@ -1949,8 +2211,9 @@ function openChatInUi(chatId) {
     typingUnsub();
     typingUnsub = null;
   }
+  appState.isPeerTyping = false;
   const conv = appState.conversations.find((c) => c.chatId === chatId);
-  if (conv) {
+  if (conv && !conv.isGroup) {
     typingUnsub = listenPeerTyping(chatId, conv.peerUid, (isTyping) => {
       appState.isPeerTyping = isTyping;
       renderActiveChatHeader();
@@ -2041,19 +2304,29 @@ function renderActiveChatHeader() {
   const statusEl = document.getElementById('peerHeaderStatus');
   const saveBtn = document.getElementById('savePeerBtn');
 
+  const voiceCallBtn = document.getElementById('voiceCallBtn');
+  const videoCallBtn = document.getElementById('videoCallBtn');
+  if (voiceCallBtn) voiceCallBtn.style.display = conv.isGroup ? 'none' : 'inline-flex';
+  if (videoCallBtn) videoCallBtn.style.display = conv.isGroup ? 'none' : 'inline-flex';
+
   if (avatarEl) {
     avatarEl.style.background = conv.color;
     avatarEl.innerHTML =
       (conv.photoURL
         ? `<img src="${escapeHtml(conv.photoURL)}" alt="${escapeHtml(conv.name)}">`
         : escapeHtml((conv.name?.[0] || 'U').toUpperCase())) +
-      (conv.isOnline ? '<span class="nc-online-dot"></span>' : '');
+      (!conv.isGroup && conv.isOnline ? '<span class="nc-online-dot"></span>' : '');
   }
   if (nameEl) nameEl.textContent = conv.name;
-  if (saveBtn) saveBtn.style.display = conv.isSaved ? 'none' : 'inline-flex';
+  if (saveBtn) saveBtn.style.display = (conv.isSaved || conv.isGroup) ? 'none' : 'inline-flex';
   if (statusEl) {
     statusEl.className = 'nc-peer-status';
-    if (appState.isPeerTyping) {
+    if (conv.isGroup) {
+      const cnt = (conv.group?.memberIds || []).length;
+      statusEl.textContent = conv.group?.onlyAdminsCanSend
+        ? `${cnt} members • Only admins can send`
+        : `${cnt} members • Tap for group info`;
+    } else if (appState.isPeerTyping) {
       statusEl.classList.add('typing');
       statusEl.textContent = 'typing...';
     } else if (conv.isOnline) {
@@ -2092,12 +2365,18 @@ function renderActiveChatShell() {
 
   if (welcomePane) welcomePane.style.display = 'none';
   if (chatShell) chatShell.style.display = 'flex';
+  const composerRow = document.getElementById('chatComposerRow');
+  const lockedBanner = document.getElementById('composerLockedBanner');
+  const isLocked = Boolean(conv.isGroup && conv.group?.onlyAdminsCanSend && !(conv.group?.adminIds || []).includes(currentUser?.uid));
+  if (composerRow) composerRow.style.display = isLocked ? 'none' : 'flex';
+  if (lockedBanner) lockedBanner.style.display = isLocked ? 'block' : 'none';
   renderActiveChatHeader();
   renderMessages();
 }
 
-function getMessageStatusForUi(msg, peerUid) {
+function getMessageStatusForUi(msg, peerUid, isGroup = false) {
   if (msg.senderId !== currentUser?.uid) return null;
+  if (isGroup) return 'SENT';
   if ((msg.readBy || []).includes(peerUid)) return 'READ';
   if ((msg.deliveredTo || []).includes(peerUid)) return 'DELIVERED';
   return 'SENT';
@@ -2232,6 +2511,187 @@ async function openContactInfoModal(conv) {
     } catch (e) {
       showToast(e?.message || 'Could not block contact');
     }
+  });
+}
+
+function openGroupInfoModal(group) {
+  if (!group) return;
+  const g = (appState.groups || []).find((x) => x.id === group.id) || group;
+  const myUid = currentUser?.uid || '';
+  const isMeAdmin = (g.adminIds || []).includes(myUid);
+  const inviteUrl = `https://netchatx.vercel.app/app?join=${encodeURIComponent(g.inviteCode || g.id)}`;
+
+  const membersHtml = (g.members || []).map((m) => {
+    const isAdmin = (g.adminIds || []).includes(m.uid) || m.isAdmin;
+    const isSelf = m.uid === myUid;
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+          <div class="nc-avatar" style="width:36px;height:36px;font-size:13px;background:var(--nc-purple);">
+            ${m.photoUrl ? `<img src="${escapeHtml(m.photoUrl)}" alt="${escapeHtml(m.name)}">` : escapeHtml((m.name?.[0] || 'M').toUpperCase())}
+          </div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:13px;color:var(--nc-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${escapeHtml(isSelf ? `${m.name} (You)` : m.name)}
+              ${isAdmin ? '<span style="margin-left:6px;padding:2px 6px;border-radius:99px;font-size:10px;background:rgba(16,185,129,0.16);color:#059669;">Admin</span>' : ''}
+            </div>
+            ${m.email ? `<div style="font-size:11px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.email)}</div>` : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          ${!isSelf ? `<button type="button" class="nc-btn-secondary grp-msg-member" data-uid="${escapeHtml(m.uid)}" style="padding:4px 8px;font-size:11px;">Message</button>` : ''}
+          ${isMeAdmin && !isSelf ? `<button type="button" class="nc-btn-secondary grp-toggle-admin" data-uid="${escapeHtml(m.uid)}" data-make="${isAdmin ? '0' : '1'}" style="padding:4px 8px;font-size:11px;">${isAdmin ? 'Dismiss' : 'Admin'}</button>` : ''}
+          ${isMeAdmin && !isSelf ? `<button type="button" class="nc-btn-secondary grp-remove-member" data-uid="${escapeHtml(m.uid)}" style="padding:4px 8px;font-size:11px;color:var(--nc-error);">Remove</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+
+  openAppModal(`
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
+      <label style="cursor:${isMeAdmin ? 'pointer' : 'default'};">
+        <div class="nc-avatar" style="width:80px;height:80px;font-size:30px;background:${escapeHtml(g.avatarColorHex || 'var(--nc-purple)')};">
+          ${g.photoURL ? `<img src="${escapeHtml(g.photoURL)}" alt="${escapeHtml(g.name)}">` : escapeHtml((g.name?.[0] || 'G').toUpperCase())}
+        </div>
+        ${isMeAdmin ? '<div style="font-size:11px;font-weight:700;color:var(--nc-purple);margin-top:4px;">Change Photo</div><input type="file" id="giPhotoInput" accept="image/*" style="display:none;">' : ''}
+      </label>
+      <div style="font-size:18px;font-weight:800;color:var(--nc-text);">${escapeHtml(g.name)}</div>
+      <div style="font-size:12px;color:var(--nc-text-dim);">Group • ${(g.memberIds || []).length} members</div>
+      ${g.description ? `<div style="font-size:12.5px;color:var(--nc-text);background:rgba(139,92,246,0.06);padding:8px 12px;border-radius:10px;width:100%;">${escapeHtml(g.description)}</div>` : ''}
+    </div>
+
+    ${isMeAdmin ? `
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" id="giEditInfoBtn" class="nc-btn-secondary" style="flex:1;height:36px;font-size:12px;">Edit Name &amp; Desc</button>
+        <button type="button" id="giAddMemberBtn" class="nc-btn-secondary" style="flex:1;height:36px;font-size:12px;">+ Add Members</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--nc-glass-white);">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--nc-text);">Only Admins Can Send</div>
+          <div style="font-size:11px;color:var(--nc-text-dim);">Restrict normal members from messaging</div>
+        </div>
+        <button type="button" id="giAdminsOnlySwitch" class="nc-switch ${g.onlyAdminsCanSend ? 'on' : ''}" aria-pressed="${Boolean(g.onlyAdminsCanSend)}"></button>
+      </div>` : ''}
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(139,92,246,0.06);gap:8px;">
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:11.5px;font-weight:700;color:var(--nc-purple);">INVITE VIA LINK</div>
+        <div style="font-size:11px;color:var(--nc-text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(inviteUrl)}</div>
+      </div>
+      <button type="button" id="giCopyInviteBtn" class="nc-btn-primary" style="height:32px;padding:0 12px;font-size:12px;">Copy Link</button>
+    </div>
+
+    <div style="font-size:11px;font-weight:700;color:var(--nc-text-muted);margin:12px 0 6px;">MEMBERS (${(g.members || []).length})</div>
+    <div style="max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:6px;">${membersHtml}</div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:8px;">
+      <button type="button" id="giExitBtn" class="nc-btn-secondary" style="color:var(--nc-error);">Exit Group</button>
+      <button type="button" id="closeAppModalBtn" class="nc-btn-primary" style="height:38px;">Close</button>
+    </div>
+  `);
+
+  document.getElementById('giPhotoInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await updateGroupInfo(g.id, { photoFile: file });
+      showToast('Group photo updated');
+      openGroupInfoModal((appState.groups || []).find((x) => x.id === g.id) || g);
+    } catch (err) { showToast(err?.message || 'Could not update photo'); }
+  });
+  document.getElementById('giEditInfoBtn')?.addEventListener('click', async () => {
+    const nextName = window.prompt('Group name:', g.name || '')?.trim();
+    if (!nextName) return;
+    const nextDesc = window.prompt('Group description:', g.description || '') ?? g.description;
+    try {
+      await updateGroupInfo(g.id, { name: nextName, description: nextDesc });
+      showToast('Group info updated');
+      closeAppModal();
+    } catch (err) { showToast(err?.message || 'Update failed'); }
+  });
+  document.getElementById('giAddMemberBtn')?.addEventListener('click', () => {
+    const existingSet = new Set(g.memberIds || []);
+    const candidates = (appState.conversations || []).filter((c) => c.peerUid && !existingSet.has(c.peerUid));
+    if (!candidates.length) {
+      showToast('All contacts are already in this group');
+      return;
+    }
+    openAppModal(`
+      <h3>Add Members to ${escapeHtml(g.name)}</h3>
+      <div style="max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:10px 0 14px;">
+        ${candidates.map((c) => `
+          <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);cursor:pointer;">
+            <input type="checkbox" class="gi-add-cb" value="${escapeHtml(c.peerUid)}" style="width:17px;height:17px;accent-color:var(--nc-purple);">
+            <span style="font-weight:700;font-size:13.5px;">${escapeHtml(c.name)}</span>
+          </label>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" id="giAddBackBtn" class="nc-btn-secondary">Back</button>
+        <button type="button" id="giConfirmAddBtn" class="nc-btn-primary" style="height:38px;">Add</button>
+      </div>
+    `);
+    document.getElementById('giAddBackBtn')?.addEventListener('click', () => openGroupInfoModal(g));
+    document.getElementById('giConfirmAddBtn')?.addEventListener('click', async () => {
+      const uids = new Set(Array.from(document.querySelectorAll('.gi-add-cb:checked')).map((el) => el.value));
+      const picked = candidates.filter((c) => uids.has(c.peerUid));
+      if (!picked.length) return;
+      try {
+        await addGroupMembers(g, picked);
+        showToast(`Added ${picked.length} member(s)`);
+        openGroupInfoModal((appState.groups || []).find((x) => x.id === g.id) || g);
+      } catch (err) { showToast(err?.message || 'Could not add members'); }
+    });
+  });
+  document.getElementById('giAdminsOnlySwitch')?.addEventListener('click', async () => {
+    try {
+      await setGroupOnlyAdminsCanSend(g.id, !g.onlyAdminsCanSend);
+      showToast(!g.onlyAdminsCanSend ? 'Only admins can send messages' : 'Everyone can send messages');
+      openGroupInfoModal({ ...g, onlyAdminsCanSend: !g.onlyAdminsCanSend });
+    } catch (err) { showToast(err?.message || 'Update failed'); }
+  });
+  document.getElementById('giCopyInviteBtn')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Invite link copied!');
+    } catch { showToast(inviteUrl); }
+  });
+  document.querySelectorAll('.grp-msg-member').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = (g.members || []).find((x) => x.uid === btn.dataset.uid);
+      if (!m) return;
+      closeAppModal();
+      store?.openPeerChat({ uid: m.uid, displayName: m.name, email: m.email, photoURL: m.photoUrl });
+      switchTab('chats');
+      openChatInUi(store.activeChatId);
+    });
+  });
+  document.querySelectorAll('.grp-toggle-admin').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await setGroupMemberAdmin(g, btn.dataset.uid, btn.dataset.make === '1');
+        showToast(btn.dataset.make === '1' ? 'Promoted to Admin' : 'Dismissed as Admin');
+        closeAppModal();
+      } catch (err) { showToast(err?.message || 'Failed'); }
+    });
+  });
+  document.querySelectorAll('.grp-remove-member').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!window.confirm('Remove this member from the group?')) return;
+      try {
+        await removeGroupMember(g, btn.dataset.uid);
+        showToast('Member removed');
+        closeAppModal();
+      } catch (err) { showToast(err?.message || 'Failed'); }
+    });
+  });
+  document.getElementById('giExitBtn')?.addEventListener('click', async () => {
+    if (!window.confirm(`Exit "${g.name}"?`)) return;
+    try {
+      await removeGroupMember(g, myUid);
+      closeAppModal();
+      document.getElementById('ncAppShell')?.classList.remove('chat-open');
+      store?.setActiveChat(null);
+      showToast(`Left "${g.name}"`);
+    } catch (err) { showToast(err?.message || 'Could not exit group'); }
   });
 }
 
@@ -2417,7 +2877,7 @@ function renderMessages() {
   const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 140;
 
   const fingerprint = msgs
-    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid)}`)
+    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid, conv.isGroup)}`)
     .join('|');
   if (area.dataset.fingerprint === fingerprint && area.dataset.chatId === conv.chatId) {
     return;
@@ -2431,6 +2891,13 @@ function renderMessages() {
     area.innerHTML = `<div class="nc-date-sep">Say hello to ${escapeHtml(conv.name)}!</div>`;
     return;
   }
+
+  const senderPalette = ['#8B5CF6', '#06B6D4', '#EC4899', '#10B981', '#F59E0B', '#3B82F6'];
+  const getSenderColor = (uid = '') => {
+    let h = 0;
+    for (let i = 0; i < uid.length; i++) h = (h * 31 + uid.charCodeAt(i)) | 0;
+    return senderPalette[Math.abs(h) % senderPalette.length];
+  };
 
   const existingNodes = new Map();
   if (prevChatId === conv.chatId) {
@@ -2453,7 +2920,7 @@ function renderMessages() {
     }
 
     const isOut = msg.senderId === currentUser?.uid;
-    const status = getMessageStatusForUi(msg, conv.peerUid);
+    const status = getMessageStatusForUi(msg, conv.peerUid, conv.isGroup);
     const sig = `${msg.text}|${msg.mediaUrl || ''}|${msg.edited}|${msg.deletedForEveryone}|${status}`;
     const existing = existingNodes.get(msg.id);
 
@@ -2475,11 +2942,18 @@ function renderMessages() {
     const tickHtml =
       isOut && status ? `<span class="${status === 'READ' ? 'nc-tick-read' : ''}">${status === 'SENT' ? '✓' : '✓✓'}</span>` : '';
 
+    const memberProf = conv.isGroup ? (conv.group?.members || []).find((m) => m.uid === msg.senderId) : null;
+    const effSenderName = msg.senderName || memberProf?.name || (conv.isGroup ? 'Member' : conv.name);
+    const effAvatarUrl = conv.isGroup ? (memberProf?.photoUrl || '') : conv.photoURL;
+    const senderHeaderHtml = conv.isGroup && !isOut && !msg.deletedForEveryone
+      ? `<div style="font-size:11.5px;font-weight:700;color:${getSenderColor(msg.senderId)};margin-bottom:2px;">${escapeHtml(effSenderName)}</div>`
+      : '';
+
     const incomingAvatarHtml = !isOut
-      ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.color || 'var(--nc-purple)')};">${
-          conv.photoURL
-            ? `<img src="${escapeHtml(conv.photoURL)}" alt="${escapeHtml(conv.name)}">`
-            : escapeHtml((conv.name?.[0] || 'U').toUpperCase())
+      ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.isGroup ? getSenderColor(msg.senderId) : (conv.color || 'var(--nc-purple)'))};">${
+          effAvatarUrl
+            ? `<img src="${escapeHtml(effAvatarUrl)}" alt="${escapeHtml(effSenderName)}">`
+            : escapeHtml((effSenderName?.[0] || 'U').toUpperCase())
         }</div>`
       : '';
 
@@ -2492,6 +2966,7 @@ function renderMessages() {
       <div class="nc-msg-bubble-wrap">
         ${incomingAvatarHtml}
         <div class="nc-bubble ${msg.deletedForEveryone ? 'deleted' : ''}">
+          ${senderHeaderHtml}
           ${autoPilotBadgeHtml}
           ${replyHtml}
           <div class="nc-media-slot"></div>
@@ -2901,6 +3376,8 @@ window.addEventListener('beforeunload', () => {
     if (!user) {
       profileDocUnsub?.();
       profileDocUnsub = null;
+      groupsUnsub?.();
+      groupsUnsub = null;
       userDocProfile = null;
       appState = {
         activeTab: 'chats',
@@ -3270,5 +3747,29 @@ window.addEventListener('beforeunload', () => {
       }
     );
     store.start();
+
+    appState.groups = loadCachedGroups(user.uid);
+    groupsUnsub?.();
+    groupsUnsub = observeUserGroups(user.uid, (nextGroups) => {
+      appState.groups = nextGroups;
+      nextGroups.forEach((g) => store?.ensureMessagesListener?.(g.id));
+      if (appState.activeTab === 'groups') renderActiveTabPane();
+      if (appState.activeChatId?.startsWith('grp_')) renderActiveChatShell();
+    });
+
+    const joinParam = new URLSearchParams(window.location.search).get('join');
+    if (joinParam) {
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState({}, '', cleanUrl);
+      const myName = userDocProfile?.displayName || user.displayName || user.email?.split('@')[0] || 'Member';
+      joinGroupByInviteCode(joinParam, myName)
+        .then((joinedId) => {
+          store?.ensureMessagesListener?.(joinedId);
+          switchTab('groups');
+          openChatInUi(joinedId);
+          showToast('Joined group via invite link!');
+        })
+        .catch((err) => showToast(err?.message || 'Invite link expired'));
+    }
   });
 })();
