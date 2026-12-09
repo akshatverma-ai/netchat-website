@@ -1,11 +1,11 @@
-{
-  "versionName": "2.12.0",
-  "versionCode": 54,
-  "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-09",
-  "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23447985,
-  "sha256": "59B8F1441E57198DC3DEDD0B1B87F2D74CEE06ACB97BF642B60E5A3FBDD418C0",
-  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Top & Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\n• Hey Netchat Application & PDF Letter Writer: Asks smart clarifying follow-up questions, formats formal letters with your profile, shows an editable preview card, and sends directly as Text OR clean A4 PDF (auto-saved to Vault)\n• Reliable Partial Speech Capture & Offline Letter Fallback: Never drops long spoken commands silently",
-  "isMandatory": false
+﻿{
+    "versionName":  "2.12.0",
+    "versionCode":  54,
+    "minSupportedVersionCode":  1,
+    "releaseDate":  "2026-12-09",
+    "apkUrl":  "https://netchatx.vercel.app/Netchat.apk",
+    "apkSizeBytes":  23447984,
+    "sha256":  "7A4C898535731D64F9EADBFCF63A59BCEC886D7B358044C04B48D5B45B2D3105",
+    "releaseNotes":  "â€¢ Official Release v2.12.0 (Build 54)\nâ€¢ Top \u0026 Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\nâ€¢ Hey Netchat Application \u0026 PDF Letter Writer: Asks smart clarifying follow-up questions, formats formal letters with your profile, shows an editable preview card, and sends directly as Text OR clean A4 PDF (auto-saved to Vault)\nâ€¢ Reliable Partial Speech Capture \u0026 Offline Letter Fallback: Never drops long spoken commands silently",
+    "isMandatory":  false
 }
