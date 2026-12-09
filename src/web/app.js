@@ -393,6 +393,11 @@ function renderWorkspaceSkeleton() {
 
       <!-- Right Detail Pane (ChatDetailScreen.kt + Dual Split Pane) -->
       <main id="mainPaneEl" class="nc-main-pane">
+        <div id="splitPhoneBar" class="nc-split-phone-bar">
+          <button type="button" id="splitPhonePill1" class="nc-split-phone-pill active">💬 Chat 1</button>
+          <button type="button" id="splitPhonePill2" class="nc-split-phone-pill">💬 Chat 2</button>
+          <button type="button" id="splitPhoneExitBtn" class="nc-split-phone-exit">✕ Exit Split</button>
+        </div>
         <div id="primaryChatPane" class="nc-split-pane nc-pane-focused" style="flex:1;width:100%;">
         <div id="welcomePane" class="nc-welcome-pane">
           <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:16px;">${logoSvg(56)}</div>
@@ -1935,6 +1940,19 @@ function bindWorkspaceEvents() {
     appState.focusedPane = 1;
     renderActiveChatShell();
   });
+  document.getElementById('splitPhonePill1')?.addEventListener('click', () => {
+    appState.focusedPane = 1;
+    updateSplitFocusClasses();
+  });
+  document.getElementById('splitPhonePill2')?.addEventListener('click', () => {
+    appState.focusedPane = 2;
+    updateSplitFocusClasses();
+  });
+  document.getElementById('splitPhoneExitBtn')?.addEventListener('click', () => {
+    appState.splitMode = false;
+    appState.focusedPane = 1;
+    renderActiveChatShell();
+  });
   document.getElementById('secondaryChatSelect')?.addEventListener('change', (e) => {
     const cid = e.target.value;
     if (cid) {
@@ -2583,8 +2601,20 @@ function renderChatList() {
 function updateSplitFocusClasses() {
   const p1 = document.getElementById('primaryChatPane');
   const p2 = document.getElementById('secondaryChatPane');
-  if (p1) p1.classList.toggle('nc-pane-focused', appState.focusedPane !== 2);
-  if (p2) p2.classList.toggle('nc-pane-focused', appState.focusedPane === 2);
+  const isSplit = Boolean(appState.splitMode && appState.activeChatId);
+  const focusSecondary = appState.focusedPane === 2;
+  if (p1) {
+    p1.classList.toggle('nc-pane-focused', !focusSecondary);
+    p1.classList.toggle('nc-mobile-hidden-pane', isSplit && focusSecondary);
+  }
+  if (p2) {
+    p2.classList.toggle('nc-pane-focused', focusSecondary);
+    p2.classList.toggle('nc-mobile-hidden-pane', isSplit && !focusSecondary);
+  }
+  const pill1 = document.getElementById('splitPhonePill1');
+  const pill2 = document.getElementById('splitPhonePill2');
+  if (pill1) pill1.classList.toggle('active', !focusSecondary);
+  if (pill2) pill2.classList.toggle('active', focusSecondary);
 }
 
 function renderReplyBanner2() {
@@ -2623,6 +2653,17 @@ function renderSecondaryChatPane() {
   }
   const conv2 = getConversationById(appState.secondaryChatId) || getActiveConversation();
   if (!conv2) return;
+  const conv1 = getActiveConversation();
+  const pill1 = document.getElementById('splitPhonePill1');
+  const pill2 = document.getElementById('splitPhonePill2');
+  if (pill1 && conv1) {
+    const unread1 = conv1.unreadCount > 0 ? '<span class="nc-split-phone-dot"></span>' : '';
+    pill1.innerHTML = `💬 <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(conv1.name || 'Chat 1')}</span>${unread1}`;
+  }
+  if (pill2 && conv2) {
+    const unread2 = conv2.unreadCount > 0 ? '<span class="nc-split-phone-dot"></span>' : '';
+    pill2.innerHTML = `💬 <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(conv2.name || 'Chat 2')}</span>${unread2}`;
+  }
   const av2 = document.getElementById('peerHeaderAvatar2');
   if (av2) {
     av2.style.background = conv2.color || 'var(--nc-purple)';

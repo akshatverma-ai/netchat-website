@@ -1,11 +1,11 @@
 {
-  "versionName": "2.11.0",
-  "versionCode": 53,
+  "versionName": "2.12.0",
+  "versionCode": 54,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-09",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23447970,
-  "sha256": "13EBCB817C93440E36E2C0B1058C797800CDF462F9367915C8E70C4FB8383366",
-  "releaseNotes": "• Official Release v2.11.0 (Build 53)\n• Clear Media Send Options: Both 'Send as Photo(s)' (default) and 'Convert to PDF' prominently shown side-by-side whenever picking 1 or more photos\n• Smart Voice Application & Letter Assistant ('Hey Netchat'): Asks clarifying questions when needed, drafts structured formal applications/letters using your profile, and lets you review/edit before sending\n• Distraction-Free Chat Composer: Clean message input without AI clutter alongside 24h Auto-Delete, Permanent Cloud Vault, and Dual-Chat Split View",
+  "apkSizeBytes": 23447967,
+  "sha256": "945DBB1EDAA1AD2C91028184054B067D809FD5F65E4F535D7BB6860C6EF57593",
+  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Clean Mobile Dual-Chat Split View: Replaced vertical stacking on phones with a sleek 1-tap contact pill switcher ([💬 Contact 1] [💬 Contact 2] [✕ Exit Split]) preserving scroll position & drafts\n• Keyboard & IME Fix: Full-height active chat with proper imePadding() keeps message list visible and Send button cleanly above the keyboard\n• Responsive Desktop & Tablet Split: Side-by-side 2-column split on screens >= 600dp and 100dvh + interactive-widget=resizes-content on Web",
   "isMandatory": false
 }
