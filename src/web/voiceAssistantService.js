@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Bilingual ("Hey Netchat" Hindi + Hinglish + English) Voice Assistant for Web & Desktop.
  * Uses Web Speech API (SpeechRecognition + speechSynthesis) + MediaRecorder auto-silence capture.
  */
@@ -7,29 +7,29 @@ const WAKE_PREFIXES = [
   'hey netchat', 'hey net chat', 'hey next chat', 'hey nat chat', 'hey night chat',
   'hi netchat', 'hello netchat', 'ok netchat', 'okay netchat', 'suno netchat',
   'netchat', 'net chat', 'next chat', 'nat chat', 'night chat',
-  'à¤¹à¥‡ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ', 'à¤¹à¥‡ à¤¨à¥‡à¤Ÿ à¤šà¥ˆà¤Ÿ', 'à¤¹à¤¾à¤¯ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ', 'à¤¹à¥‡à¤²à¥‹ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ', 'à¤¸à¥à¤¨à¥‹ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ',
-  'à¤¨à¥‡à¤•à¥à¤¸à¥à¤Ÿ à¤šà¥ˆà¤Ÿ', 'à¤¨à¥‡à¤Ÿ à¤šà¥ˆà¤Ÿ', 'à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ',
+  'हे नेटचैट', 'हे नेट चैट', 'हाय नेटचैट', 'हेलो नेटचैट', 'सुनो नेटचैट',
+  'नेक्स्ट चैट', 'नेट चैट', 'नेटचैट',
 ];
 
 const ACCEPT_CALL_PHRASES = [
   'pick up', 'pickup', 'pick up the call', 'pick the call', 'answer', 'answer call',
   'answer the call', 'accept', 'accept call', 'uthao', 'utha le', 'utha lo',
   'call uthao', 'call utha le', 'netchat uthao', 'phone uthao', 'phone utha le',
-  'à¤‰à¤ à¤¾à¤“', 'à¤‰à¤ à¤¾ à¤²à¥‡', 'à¤•à¥‰à¤² à¤‰à¤ à¤¾à¤“', 'à¤•à¥‰à¤² à¤‰à¤ à¤¾ à¤²à¥‡', 'à¤ªà¤¿à¤• à¤…à¤ª', 'hello', 'à¤¹à¥‡à¤²à¥‹',
+  'उठाओ', 'उठा ले', 'कॉल उठाओ', 'कॉल उठा ले', 'पिक अप', 'hello', 'हेलो',
 ];
 
 const REJECT_CALL_PHRASES = [
   'cut karo', 'cut kar', 'cut', 'cut the call', 'cut call', 'call cut', 'call cut karo', 'call cut kar',
   'reject', 'reject call', 'decline', 'cancel call', 'disconnect', 'disconnect call', 'end call', 'hang up',
   'phone rakho', 'rakh do', 'kaat do', 'kaat de', 'kat do', 'kat de', 'call kaat do', 'call kaat de',
-  'phone kaat do', 'band kar', 'band karo', 'à¤•à¤¾à¤Ÿ à¤¦à¥‹', 'à¤•à¤¾à¤Ÿ à¤¦à¥‡', 'à¤•à¤Ÿ à¤•à¤°à¥‹', 'à¤•à¥‰à¤² à¤•à¤¾à¤Ÿ à¤¦à¥‹', 'à¤•à¥‰à¤² à¤•à¤Ÿ à¤•à¤°à¥‹',
-  'à¤«à¥‹à¤¨ à¤•à¤¾à¤Ÿ à¤¦à¥‹', 'à¤¡à¤¿à¤¸à¥à¤•à¤¨à¥‡à¤•à¥à¤Ÿ',
+  'phone kaat do', 'band kar', 'band karo', 'काट दो', 'काट दे', 'कट करो', 'कॉल काट दो', 'कॉल कट करो',
+  'फोन काट दो', 'डिस्कनेक्ट',
 ];
 
 export function parseConnectedCallControlPhrase(transcript = '') {
   const cleaned = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
     .toLowerCase()
-    .replace(/[.,!?à¥¤]+/g, ' ')
+    .replace(/[.,!?।]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return null;
@@ -60,7 +60,7 @@ export function parseUrgentWebCallControl(transcript = '', activeCallState = 'NO
   }
   const cleaned = (stripWakeWord(transcript) || normalizeVoiceText(transcript))
     .toLowerCase()
-    .replace(/[.,!?à¥¤]+/g, ' ')
+    .replace(/[.,!?।]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const words = cleaned.split(' ').filter(Boolean);
@@ -76,16 +76,16 @@ export function parseUrgentWebCallControl(transcript = '', activeCallState = 'NO
 export function transliterateDevanagari(input = '') {
   if (!/[\u0900-\u097F]/.test(input)) return input;
   const consonants = {
-    à¤•: 'k', à¤–: 'kh', à¤—: 'g', à¤˜: 'gh', à¤™: 'n', à¤š: 'ch', à¤›: 'chh', à¤œ: 'j', à¤: 'jh', à¤ž: 'ny',
-    à¤Ÿ: 't', à¤ : 'th', à¤¡: 'd', à¤¢: 'dh', à¤£: 'n', à¤¤: 't', à¤¥: 'th', à¤¦: 'd', à¤§: 'dh', à¤¨: 'n',
-    à¤ª: 'p', à¤«: 'ph', à¤¬: 'b', à¤­: 'bh', à¤®: 'm', à¤¯: 'y', à¤°: 'r', à¤²: 'l', à¤µ: 'v',
-    à¤¶: 'sh', à¤·: 'sh', à¤¸: 's', à¤¹: 'h', à¤•à¤¼: 'q', à¤–à¤¼: 'kh', à¤—à¤¼: 'g', à¤œà¤¼: 'z', à¤¡à¤¼: 'r', à¤«à¤¼: 'f',
+    क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n', च: 'ch', छ: 'chh', ज: 'j', झ: 'jh', ञ: 'ny',
+    ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n', त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n',
+    प: 'p', फ: 'ph', ब: 'b', भ: 'bh', म: 'm', य: 'y', र: 'r', ल: 'l', व: 'v',
+    श: 'sh', ष: 'sh', स: 's', ह: 'h', क़: 'q', ख़: 'kh', ग़: 'g', ज़: 'z', ड़: 'r', फ़: 'f',
   };
   const vowels = {
-    à¤…: 'a', à¤†: 'aa', à¤‡: 'i', à¤ˆ: 'ee', à¤‰: 'u', à¤Š: 'oo', à¤: 'e', à¤: 'ai', à¤“: 'o', à¤”: 'au', à¤‹: 'ri',
+    अ: 'a', आ: 'aa', इ: 'i', ई: 'ee', उ: 'u', ऊ: 'oo', ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au', ऋ: 'ri',
   };
   const matras = {
-    'à¤¾': 'a', 'à¤¿': 'i', 'à¥€': 'i', 'à¥': 'u', 'à¥‚': 'u', 'à¥‡': 'e', 'à¥ˆ': 'ai', 'à¥‹': 'o', 'à¥Œ': 'au', 'à¥ƒ': 'ri',
+    'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri',
   };
   let out = '';
   for (let i = 0; i < input.length; i++) {
@@ -95,18 +95,18 @@ export function transliterateDevanagari(input = '') {
     } else if (consonants[ch]) {
       out += consonants[ch];
       const next = input[i + 1] || '';
-      if (next === 'à¥') {
+      if (next === '्') {
         i++;
       } else if (matras[next]) {
         out += matras[next];
         i++;
-      } else if (next === 'à¤‚' || next === 'à¤') {
+      } else if (next === 'ं' || next === 'ँ') {
         out += 'an';
         i++;
       } else if (next && next !== ' ') {
         out += 'a';
       }
-    } else if (ch === 'à¤‚' || ch === 'à¤') {
+    } else if (ch === 'ं' || ch === 'ँ') {
       out += 'n';
     } else {
       out += ch;
@@ -116,7 +116,7 @@ export function transliterateDevanagari(input = '') {
 }
 
 export function normalizeVoiceText(str = '') {
-  return String(str).replace(/[à¥¤]/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(str).replace(/[।]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function containsWakeWord(transcript = '') {
@@ -178,11 +178,11 @@ export function containsWakeWord(transcript = '') {
     const text = normalizeVoiceText(rawTranscript);
     const low = text.toLowerCase();
     if (/\b(?:in\s+english|english\s+(?:mein|me|main)|angrezi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+english)\b/i.test(low) ||
-      /(?:à¤…à¤‚à¤—à¥à¤°à¥‡à¤œà¥€|à¤‡à¤‚à¤—à¥à¤²à¤¿à¤¶)\s*(?:à¤®à¥‡à¤‚)/.test(text)) {
+      /(?:अंग्रेजी|इंग्लिश)\s*(?:में)/.test(text)) {
       return 'en';
     }
     if (/\b(?:in\s+hindi|hindi\s+(?:mein|me|main)|translate\s+(?:to|in)\s+hindi)\b/i.test(low) ||
-      /à¤¹à¤¿à¤‚à¤¦à¥€\s*(?:à¤®à¥‡à¤‚)/.test(text)) {
+      /हिंदी\s*(?:में)/.test(text)) {
       return 'hi';
     }
     return null;
@@ -192,7 +192,7 @@ export function containsWakeWord(transcript = '') {
     return String(raw || '')
       .replace(/\b(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b/gi, ' ')
       .replace(/\b(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)|translate\s+(?:it\s+)?(?:to|in)\s+(?:english|hindi))\b/gi, ' ')
-      .replace(/(?:à¤¹à¤¿à¤‚à¤¦à¥€|à¤…à¤‚à¤—à¥à¤°à¥‡à¤œà¥€|à¤‡à¤‚à¤—à¥à¤²à¤¿à¤¶)\s*(?:à¤®à¥‡à¤‚)?/g, ' ')
+      .replace(/(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -200,14 +200,14 @@ export function containsWakeWord(transcript = '') {
   function hasExplicitVoiceKeyword(text = '') {
     const low = String(text || '').toLowerCase();
     return /\b(?:voice\s*(?:note|message|msg|memo|recording|mein|me|main)|audio\s*(?:note|message|msg|mein|me)|tts\s*voice|awaaz\s+mein|awaz\s+mein|bol\s*kar\s+bhejo|bolkar\s+bhejo)\b/.test(low)
-      || /(?:à¤µà¥‰à¤‡à¤¸\s*(?:à¤®à¥ˆà¤¸à¥‡à¤œ|à¤¨à¥‹à¤Ÿ|à¤®à¥‡à¤‚)|à¤†à¤µà¤¾à¤œ\s*(?:à¤®à¥‡à¤‚|à¤®à¥ˆà¤¸à¥‡à¤œ)|à¤‘à¤¡à¤¿à¤¯à¥‹\s*(?:à¤®à¥ˆà¤¸à¥‡à¤œ|à¤¨à¥‹à¤Ÿ|à¤®à¥‡à¤‚)|à¤¬à¥‹à¤²à¤•à¤°\s+à¤­à¥‡à¤œà¥‹)/.test(text);
+      || /(?:वॉइस\s*(?:मैसेज|नोट|में)|आवाज\s*(?:में|मैसेज)|ऑडियो\s*(?:मैसेज|नोट|में)|बोलकर\s+भेजो)/.test(text);
   }
 
   function cleanContact(raw = '') {
     return raw
       .trim()
       .replace(/^(?:to|for|with)\s+/i, '')
-      .replace(/\s+(?:ko|à¤•à¥‹)$/i, '')
+      .replace(/\s+(?:ko|को)$/i, '')
       .replace(/^[\s,.:!?]+|[\s,.:!?]+$/g, '');
   }
 
@@ -217,8 +217,8 @@ export function containsWakeWord(transcript = '') {
       /^(?:ye|yeh|ise|isse|isko|inko|unko|aisa)\s+(?:english\s+mein\s+|hindi\s+mein\s+)?(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|likh\s*de|bhejo|bhej\s*do|bhej\s*de|message\s+karo|msg\s+karo|send\s+karo)\b[,:\s]*/i,
       /^(?:english|hindi|angrezi)\s+(?:mein|me|main)\s+(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)?\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|likh\s*do|bolo|bol\s*do|send\s*karo)\b[,:\s]*/i,
       /^(?:daal\s*k[ae]r?|dal\s*k[ae]r?|translate\s*k[ae]r?(?:ke)?|likh\s*k[ae]r?|bol\s*k[ae]r?|kar\s*k[ae]r?)\s*(?:bhejo|bhej\s*do|bhej\s*de|likho|bolo|send\s*karo)\b[,:\s]*/i,
-      /^(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|bhejo|bhej\s*do|message\s+karo|msg\s+karo|karo)\s+(?:ki|à¤•à¥€|à¤•à¤¿|that|saying)\b[,:\s]*/i,
-      /^(?:ki|à¤•à¥€|à¤•à¤¿|that|saying)\b[,:\s]*/i,
+      /^(?:bolo|bol\s*do|bol\s*de|likho|likh\s*do|bhejo|bhej\s*do|message\s+karo|msg\s+karo|karo)\s+(?:ki|की|कि|that|saying)\b[,:\s]*/i,
+      /^(?:ki|की|कि|that|saying)\b[,:\s]*/i,
     ];
     for (let pass = 0; pass < 5; pass++) {
       const before = s;
@@ -249,7 +249,7 @@ export function containsWakeWord(transcript = '') {
     const lower = body.toLowerCase();
 
     // 0. Voice Settings Control
-    if (lower.includes('dark theme') || lower.includes('dark mode') || lower.includes('à¤¡à¤¾à¤°à¥à¤• à¤¥à¥€à¤®')) {
+    if (lower.includes('dark theme') || lower.includes('dark mode') || lower.includes('डार्क थीम')) {
       return { type: 'SETTING', action: 'THEME_DARK' };
     }
     if (lower.includes('pastel theme') || lower.includes('light theme') || lower.includes('pastel mode')) {
@@ -314,7 +314,7 @@ export function containsWakeWord(transcript = '') {
     const reservedNavWords = new Set(['settings', 'setting', 'profile', 'unread', 'groups', 'favorites', 'calls', 'updates', 'status', 'chats', 'home', 'home screen']);
     const chatOpenPatterns = [
       /^(.+?)\s+(?:ki|ka|ke)\s+(?:chat|screen|profile)\s+(?:kholo|kholna|khol\s+do|khol\s+dena|khol|open\s+karo|open\s+karna|open\s+kar|dikhao|dikhana|dikha|open)$/i,
-      /^(.+?)\s+(?:à¤•à¥€|à¤•à¤¾)\s+(?:à¤šà¥ˆà¤Ÿ|à¤¸à¥à¤•à¥à¤°à¥€à¤¨)\s*(?:à¤–à¥‹à¤²à¥‹|à¤–à¥‹à¤²à¤¨à¤¾|à¤–à¥‹à¤²|à¤¦à¤¿à¤–à¤¾à¤“|à¤“à¤ªà¤¨\s+à¤•à¤°à¥‹|à¤“à¤ªà¤¨\s+à¤•à¤°à¤¨à¤¾)$/,
+      /^(.+?)\s+(?:की|का)\s+(?:चैट|स्क्रीन)\s*(?:खोलो|खोलना|खोल|दिखाओ|ओपन\s+करो|ओपन\s+करना)$/,
       /^(.+?)\s+(?:ko)\s+(?:open\s+karo|open\s+karna|open\s+kar|kholo|kholna|khol\s+do|open)$/i,
       /^(?:open|show)\s+(?:chat\s+(?:with\s+)?)?(.+?)(?:'s\s+chat|\s+chat|\s+screen)?$/i,
       /^(.+?)\s+(?:open\s+karo|open\s+karna|open\s+kar|kholo|kholna|khol\s+do)$/i,
@@ -330,12 +330,12 @@ export function containsWakeWord(transcript = '') {
       }
 
       // 0c. Read Unread Messages & Contact Last Message & Reply to Latest Sender
-      if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|kitne\s+unread\s+messages?\s+(?:hai|hain|aaye\s+hain)?|how\s+many\s+unread\s+messages?|kiska\s+message\s+(?:aaya|hai)|à¤…à¤¨à¤°à¥€à¤¡\s+à¤®à¥ˆà¤¸à¥‡à¤œ\s+(?:à¤ªà¤¢à¤¼\s*à¤•à¤°\s+à¤¸à¥à¤¨à¤¾à¤“|à¤ªà¤¢à¤¼à¥‹|à¤¸à¥à¤¨à¤¾à¤“))$/i.test(lower)) {
+      if (/^(?:read\s+(?:my\s+)?unread\s+messages?|unread\s+messages?\s+(?:padh\s*kar\s+sunao|padho|sunao|read)|read\s+(?:my\s+)?new\s+messages?|kitne\s+unread\s+messages?\s+(?:hai|hain|aaye\s+hain)?|how\s+many\s+unread\s+messages?|kiska\s+message\s+(?:aaya|hai)|अनरीड\s+मैसेज\s+(?:पढ़\s*कर\s+सुनाओ|पढ़ो|सुनाओ))$/i.test(lower)) {
         return { type: 'READ_UNREAD' };
       }
       const lastMsgPatterns = [
         /^(.+?)\s+(?:ka|ki|ke)\s+(?:last\s+|aakhri\s+|new\s+)?(?:message|msg)\s+(?:kya\s+hai|sunao|padho|batao|read\s+karo|read)$/i,
-        /^(.+?)\s+(?:à¤•à¤¾|à¤•à¥€)\s+(?:à¤²à¤¾à¤¸à¥à¤Ÿ|à¤†à¤–à¤¿à¤°à¥€|à¤¨à¤¯à¤¾)?\s*(?:à¤®à¥ˆà¤¸à¥‡à¤œ|à¤¸à¤‚à¤¦à¥‡à¤¶)\s*(?:à¤•à¥à¤¯à¤¾\s+à¤¹à¥ˆ|à¤¸à¥à¤¨à¤¾à¤“|à¤ªà¤¢à¤¼à¥‹|à¤¬à¤¤à¤¾à¤“)$/,
+        /^(.+?)\s+(?:का|की)\s+(?:लास्ट|आखिरी|नया)?\s*(?:मैसेज|संदेश)\s*(?:क्या\s+है|सुनाओ|पढ़ो|बताओ)$/,
         /^(?:read|sunao|tell)\s+(.+?)(?:'s|s)?\s+(?:last|latest|new)\s+(?:message|msg)$/i,
         /^read\s+(?:last\s+)?message\s+from\s+(.+)$/i,
       ];
@@ -348,10 +348,10 @@ export function containsWakeWord(transcript = '') {
           }
         }
       }
-      if (/^(?:reply|jawab|à¤°à¤¿à¤ªà¥à¤²à¤¾à¤ˆ|à¤œà¤µà¤¾à¤¬)\s*(?:karo|do|kar\s+do|à¤•à¤°à¥‹|à¤¦à¥‹)?$/i.test(lower)) {
+      if (/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|kar\s+do|करो|दो)?$/i.test(lower)) {
         return { type: 'PROMPT_REPLY' };
       }
-      const replyMatch = body.match(/^(?:reply|jawab|à¤°à¤¿à¤ªà¥à¤²à¤¾à¤ˆ|à¤œà¤µà¤¾à¤¬)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|à¤•à¤¿)?\s+(.+)$/i);
+      const replyMatch = body.match(/^(?:reply|jawab|रिप्लाई|जवाब)\s*(?:karo|do|bhejo|kar\s+do)?\s*(?:ki|saying|that|कि)?\s+(.+)$/i);
       if (replyMatch) {
         const messageBody = cleanMsgBody(replyMatch[1]);
         if (messageBody) return { type: 'REPLY_LATEST', messageBody };
@@ -378,12 +378,12 @@ export function containsWakeWord(transcript = '') {
       const reservedNavWords = new Set(['settings', 'setting', 'profile', 'unread', 'groups', 'favorites', 'calls', 'updates', 'status', 'chats', 'home', 'home screen']);
       const chatOpenPatterns = [
         /^(.+?)\s+(?:ki|ka|ke)\s+chat\s+(?:kholo|khol\s+do|open\s+karo|dikhao|open)$/i,
-        /^(.+?)\s+(?:à¤•à¥€|à¤•à¤¾)\s+à¤šà¥ˆà¤Ÿ\s+(?:à¤–à¥‹à¤²à¥‹|à¤¦à¤¿à¤–à¤¾à¤“)$/,
+        /^(.+?)\s+(?:की|का)\s+चैट\s+(?:खोलो|दिखाओ)$/,
         /^(?:open|show)\s+(.+?)(?:'s)?\s+chat$/i,
         /^open\s+chat\s+(?:with\s+)?(.+)$/i,
         /^(.+?)\s+(?:open\s+karo|kholo|khol\s+do)$/i,
         /^(.+?)\s+(?:ki|ka|ke)\s+(?:chat|screen|profile)\s+(?:kholo|khol\s+do|khol|open\s+karo|open\s+kar|dikhao|dikha|open)$/i,
-        /^(.+?)\s+(?:à¤•à¥€|à¤•à¤¾)\s+(?:à¤šà¥ˆà¤Ÿ|à¤¸à¥à¤•à¥à¤°à¥€à¤¨)\s*(?:à¤–à¥‹à¤²à¥‹|à¤–à¥‹à¤²|à¤¦à¤¿à¤–à¤¾à¤“|à¤“à¤ªà¤¨\s+à¤•à¤°à¥‹)$/,
+        /^(.+?)\s+(?:की|का)\s+(?:चैट|स्क्रीन)\s*(?:खोलो|खोल|दिखाओ|ओपन\s+करो)$/,
         /^(.+?)\s+(?:ko)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do|open)$/i,
         /^(?:open|show)\s+(?:chat\s+(?:with\s+)?)?(.+?)(?:'s\s+chat|\s+chat|\s+screen)?$/i,
         /^(.+?)\s+(?:open\s+karo|open\s+kar|kholo|khol\s+do)$/i,
@@ -402,7 +402,7 @@ export function containsWakeWord(transcript = '') {
       // 2. Video Call
       const videoPatterns = [
         /^(.+?)\s+(?:ko|ka|par|pe)\s+video\s+call\s*(?:karo|karna|krna|kar|lagao|lagana|laga\s+do|laga\s+dena|laga\s+de|laga|milao|milana|mila\s+do|start\s+karo|kar\s+do|kar\s+dena)?$/i,
-        /^(.+?)\s+(?:à¤•à¥‹|à¤•à¤¾|à¤ªà¤°)\s+(?:à¤µà¥€à¤¡à¤¿à¤¯à¥‹|à¤µà¤¿à¤¡à¤¿à¤“)\s*(?:à¤•à¥‰à¤²|à¤«à¥‹à¤¨)\s*(?:à¤²à¤—à¤¾à¤“|à¤²à¤—à¤¾à¤¨à¤¾|à¤²à¤—à¤¾|à¤•à¤°à¥‹|à¤•à¤°à¤¨à¤¾|à¤•à¤°|à¤®à¤¿à¤²à¤¾à¤“)?$/,
+        /^(.+?)\s+(?:को|का|पर)\s+(?:वीडियो|विडिओ)\s*(?:कॉल|फोन)\s*(?:लगाओ|लगाना|लगा|करो|करना|कर|मिलाओ)?$/,
         /^(?:start\s+|make\s+|place\s+|do\s+)?(?:a\s+)?video\s+call\s+(?:to|with|on\s+netchat\s+(?:to|with)|par)?\s*(.+?)(?:\s+on\s+netchat)?$/i,
         /^video\s+call\s+(.+)$/i,
       ];
@@ -416,7 +416,7 @@ export function containsWakeWord(transcript = '') {
         // 3. Audio Call
         const audioPatterns = [
           /^(.+?)\s+(?:ko|ka|par|pe)\s+(?:voice\s+|audio\s+)?(?:call|phone|ring)\s*(?:lagao|lagana|laga\s+do|laga\s+dena|laga\s+de|laga|karo|karna|krna|kar|milao|milana|mila\s+do|kar\s+do|kar\s+dena)?$/i,
-          /^(.+?)\s+(?:à¤•à¥‹|à¤•à¤¾|à¤ªà¤°)\s+(?:à¤µà¥‰à¤‡à¤¸\s+|à¤‘à¤¡à¤¿à¤¯à¥‹\s+)?(?:à¤•à¥‰à¤²|à¤«à¥‹à¤¨)\s*(?:à¤²à¤—à¤¾à¤“|à¤²à¤—à¤¾à¤¨à¤¾|à¤²à¤—à¤¾|à¤•à¤°à¥‹|à¤•à¤°à¤¨à¤¾|à¤•à¤°|à¤®à¤¿à¤²à¤¾à¤“)?$/,
+          /^(.+?)\s+(?:को|का|पर)\s+(?:वॉइस\s+|ऑडियो\s+)?(?:कॉल|फोन)\s*(?:लगाओ|लगाना|लगा|करो|करना|कर|मिलाओ)?$/,
           /^(?:start\s+|make\s+|place\s+)?(?:a\s+|an\s+)?(?:voice|audio)\s+call\s+(?:to|with)\s+(.+?)(?:\s+on\s+netchat)?$/i,
           /^(?:call|phone|ring)\s+(.+?)(?:\s+on\s+netchat)?$/i,
         ];
@@ -473,10 +473,10 @@ export class WebVoiceAssistantController {
             const textEntries = [
               // Order A: "<Contact> ko [ye] [Hindi mein] [daal ke] message/bolo/bhejo karo [ki] <body...>"
               { re: /^(.+?)\s+(?:ko|to)\s+(?:(?:ye|yeh)\s+)?(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s+)?(?:(?:daal|dal|translate|likh|bol|kar)\s+k[ae]r?(?:ke)?\s+)?(?:message|msg|text|whatsapp|netchat|likho|likh\s+do|likh\s+de|likh|batao|bata\s+do|bata\s+de|bta\s+de|bta\s+do|bhejo|bhej\s*do|bhej\s*de|bolo|bol\s*do|bol\s*de|bol)\s*(?:karo|kar|bhejo|bhej|do|de|kar\s+do|kar\s+de|send\s+karo)?\s*(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)\s*)?(?:ki|that|saying|boldo|:)?\s+(.+)$/i, swap: false },
-              { re: /^(.+?)\s+(?:à¤•à¥‹)\s+(?:à¤¯à¤¹\s+|à¤¯à¥‡\s+)?(?:(?:à¤¹à¤¿à¤‚à¤¦à¥€|à¤…à¤‚à¤—à¥à¤°à¥‡à¤œà¥€|à¤‡à¤‚à¤—à¥à¤²à¤¿à¤¶)\s*(?:à¤®à¥‡à¤‚)\s*)?(?:à¤®à¥ˆà¤¸à¥‡à¤œ|à¤®à¥‡à¤¸à¥‡à¤œ|à¤¸à¤‚à¤¦à¥‡à¤¶|à¤Ÿà¥‡à¤•à¥à¤¸à¥à¤Ÿ|à¤²à¤¿à¤–à¥‹|à¤²à¤¿à¤–\s+à¤¦à¥‹|à¤²à¤¿à¤–\s+à¤¦à¥‡|à¤¬à¤¤à¤¾à¤“|à¤­à¥‡à¤œà¥‹|à¤¬à¥‹à¤²à¥‹|à¤¬à¥‹à¤²\s+à¤¦à¥‹|à¤¬à¥‹à¤²\s+à¤¦à¥‡)\s*(?:à¤•à¤°à¥‹|à¤•à¤°|à¤­à¥‡à¤œà¥‹|à¤¦à¥‹|à¤¦à¥‡)?\s*(?:à¤•à¤¿|à¤•à¥€|:)?\s+(.+)$/, swap: false },
+              { re: /^(.+?)\s+(?:को)\s+(?:यह\s+|ये\s+)?(?:(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)\s*)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट|लिखो|लिख\s+दो|लिख\s+दे|बताओ|भेजो|बोलो|बोल\s+दो|बोल\s+दे)\s*(?:करो|कर|भेजो|दो|दे)?\s*(?:कि|की|:)?\s+(.+)$/, swap: false },
               // Order B (Hindi SOV): "<Contact> ko <body...> message karo [Hindi mein]"
               { re: /^(.+?)\s+(?:ko|to)\s+(.+?)\s+(?:ka\s+|ki\s+|ek\s+)?(?:message|msg|text|whatsapp|netchat)\s*(?:karo|kar\s+do|kar\s+de|bhejo|bhej\s+do|bhej\s+de|likho|likh\s+do|send\s+karo|send)(?:\s+(?:(?:in\s+)?(?:english|hindi|angrezi|hinglish)(?:\s+(?:mein|me|main))?))?$/i, swap: false },
-              { re: /^(.+?)\s+(?:à¤•à¥‹)\s+(.+?)\s+(?:à¤•à¤¾\s+|à¤•à¥€\s+|à¤à¤•\s+)?(?:à¤®à¥ˆà¤¸à¥‡à¤œ|à¤®à¥‡à¤¸à¥‡à¤œ|à¤¸à¤‚à¤¦à¥‡à¤¶|à¤Ÿà¥‡à¤•à¥à¤¸à¥à¤Ÿ)\s*(?:à¤•à¤°à¥‹|à¤•à¤°\s+à¤¦à¥‹|à¤­à¥‡à¤œà¥‹|à¤­à¥‡à¤œ\s+à¤¦à¥‹|à¤²à¤¿à¤–à¥‹)(?:\s+(?:à¤¹à¤¿à¤‚à¤¦à¥€|à¤…à¤‚à¤—à¥à¤°à¥‡à¤œà¥€|à¤‡à¤‚à¤—à¥à¤²à¤¿à¤¶)\s*(?:à¤®à¥‡à¤‚)?)?$/, swap: false },
+              { re: /^(.+?)\s+(?:को)\s+(.+?)\s+(?:का\s+|की\s+|एक\s+)?(?:मैसेज|मेसेज|संदेश|टेक्स्ट)\s*(?:करो|कर\s+दो|भेजो|भेज\s+दो|लिखो)(?:\s+(?:हिंदी|अंग्रेजी|इंग्लिश)\s*(?:में)?)?$/, swap: false },
               // English patterns
               { re: /^(?:send\s+(?:a\s+)?(?:text\s+)?(?:message|msg|text)\s+to|message|text|msg|tell|write\s+to)\s+(.+?)\s+(?:saying|that|ki|likho|:)\s+(.+)$/i, swap: false },
               { re: /^(?:send|text|message|msg)\s+(.+?)\s+to\s+(.+?)(?:\s+(?:in\s+(?:english|hindi|angrezi|hinglish)|(?:english|hindi|angrezi|hinglish)\s+(?:mein|me|main)))?$/i, swap: true },
@@ -669,7 +669,7 @@ export class WebVoiceAssistantController {
     const cleanCaller = callerName || 'Netchat Contact';
     const isHindi = (settings.voiceAssistantLanguage || '').includes('hi-IN');
     const prompt = isHindi
-      ? `${cleanCaller} à¤•à¤¾ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ ${isVideo ? 'à¤µà¥€à¤¡à¤¿à¤¯à¥‹ ' : ''}à¤•à¥‰à¤² à¤† à¤°à¤¹à¤¾ à¤¹à¥ˆà¥¤ à¤•à¥‰à¤² à¤‰à¤ à¤¾à¤“ à¤¯à¤¾ à¤•à¤¾à¤Ÿ à¤¦à¥‹ à¤¬à¥‹à¤²à¥‡à¤‚à¥¤`
+      ? `${cleanCaller} का नेटचैट ${isVideo ? 'वीडियो ' : ''}कॉल आ रहा है। कॉल उठाओ या काट दो बोलें।`
       : `Incoming Netchat ${isVideo ? 'video call' : 'call'} from ${cleanCaller}. Say pick up or cut karo.`;
 
     if (voiceAnswer) {
@@ -898,7 +898,7 @@ export class WebVoiceAssistantController {
             const cleanCaller = callerName || 'Netchat Contact';
             const isHindi = (settings.voiceAssistantLanguage || '').includes('hi-IN');
             const prompt = isHindi
-              ? `${cleanCaller} à¤•à¤¾ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ ${isVideo ? 'à¤µà¥€à¤¡à¤¿à¤¯à¥‹ ' : ''}à¤•à¥‰à¤² à¤† à¤°à¤¹à¤¾ à¤¹à¥ˆà¥¤ à¤•à¥‰à¤² à¤‰à¤ à¤¾à¤“ à¤¯à¤¾ à¤•à¤¾à¤Ÿ à¤¦à¥‹ à¤¬à¥‹à¤²à¥‡à¤‚à¥¤`
+              ? `${cleanCaller} का नेटचैट ${isVideo ? 'वीडियो ' : ''}कॉल आ रहा है। कॉल उठाओ या काट दो बोलें।`
               : `Incoming Netchat ${isVideo ? 'video call' : 'call'} from ${cleanCaller}. Say pick up or cut karo.`;
 
             if (voiceAnswer) {
@@ -1235,11 +1235,11 @@ export class WebVoiceAssistantController {
                 const cleanCaller = callerName || 'Netchat Contact';
                 const isHindi = (settings.voiceAssistantLanguage || '').includes('hi-IN');
                 const prompt = isHindi
-                  ? `${cleanCaller} à¤•à¤¾ à¤¨à¥‡à¤Ÿà¤šà¥ˆà¤Ÿ ${isVideo ? 'à¤µà¥€à¤¡à¤¿à¤¯à¥‹ ' : ''}à¤•à¥‰à¤² à¤† à¤°à¤¹à¤¾ à¤¹à¥ˆà¥¤ à¤•à¥‰à¤² à¤‰à¤ à¤¾à¤“ à¤¯à¤¾ à¤•à¤¾à¤Ÿ à¤¦à¥‹ à¤¬à¥‹à¤²à¥‡à¤‚à¥¤`
+                  ? `${cleanCaller} का नेटचैट ${isVideo ? 'वीडियो ' : ''}कॉल आ रहा है। कॉल उठाओ या काट दो बोलें।`
                   : `Incoming Netchat ${isVideo ? 'video call' : 'call'} from ${cleanCaller}. Say pick up or cut karo.`;
 
               if (intent === 'NEEDS_CLARIFICATION') {
-                const question = result.clarifyingQuestion || result.spokenReply || 'Thodi aur detail bataiye â€” reason aur date kya likhni hai?';
+                const question = result.clarifyingQuestion || result.spokenReply || 'Thodi aur detail bataiye — reason aur date kya likhni hai?';
                 this.draftPreview = null;
                 this.clarificationContext = result.clarificationContext || {
                   pendingIntent: 'GENERATE_APPLICATION',
@@ -1282,7 +1282,7 @@ export class WebVoiceAssistantController {
                 this.mode = 'DRAFT_PREVIEW';
                 this.isVisible = true;
                 this.actionTitle = this.draftPreview.title;
-                this.actionSubtitle = `To: ${recipientLabel} â€¢ Review, edit & send as Text or PDF`;
+                this.actionSubtitle = `To: ${recipientLabel} • Review, edit & send as Text or PDF`;
                 this.emit();
                 this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein, Send as Text ya Send as PDF par click karein.`);
                 clearTimeout(this.hideTimer);
@@ -1330,7 +1330,7 @@ export class WebVoiceAssistantController {
                           this.cancel();
                           return;
                         }
-                        if (/\b(?:pdf|p\.?d\.?f\.?|à¤ªà¥€à¤¡à¥€à¤à¤«)\b/i.test(lowDraft) && /\b(?:send|bhej|bhejo|convert|bana)\b/i.test(lowDraft)) {
+                        if (/\b(?:pdf|p\.?d\.?f\.?|पीडीएफ)\b/i.test(lowDraft) && /\b(?:send|bhej|bhejo|convert|bana)\b/i.test(lowDraft)) {
                           await this.confirmDraftSendAsPdf();
                           return;
                         }
@@ -1773,7 +1773,7 @@ export class WebVoiceAssistantController {
                       this.mode = 'EXECUTING';
                       this.isVisible = true;
                       this.actionTitle = aiHints ? 'Translating & sending...' : 'Hey Netchat';
-                      this.actionSubtitle = aiHints ? `${aiHints.forceTargetContactName} â€¢ ${targetLang === 'hi' ? 'Hindi' : 'English'}` : 'Thinking...';
+                      this.actionSubtitle = aiHints ? `${aiHints.forceTargetContactName} • ${targetLang === 'hi' ? 'Hindi' : 'English'}` : 'Thinking...';
                       this.emit();
 
                       const aiResult = await this.queryVoiceAgentApi(primaryTranscript, convs, aiHints);
@@ -1792,7 +1792,7 @@ export class WebVoiceAssistantController {
                         }
 
                         if (intent === 'NEEDS_CLARIFICATION') {
-                          const question = result.clarifyingQuestion || result.spokenReply || 'Thodi aur detail bataiye â€” reason aur date kya likhni hai?';
+                          const question = result.clarifyingQuestion || result.spokenReply || 'Thodi aur detail bataiye — reason aur date kya likhni hai?';
                           this.draftPreview = null;
                           this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 320) });
                           this.conversationHistory.push({ role: 'assistant', content: String(question).slice(0, 320) });
@@ -1818,7 +1818,7 @@ export class WebVoiceAssistantController {
                         this.mode = 'DRAFT_PREVIEW';
                         this.isVisible = true;
                         this.actionTitle = this.draftPreview.title;
-                        this.actionSubtitle = `To: ${recipientLabel} â€¢ Review, edit & send as Text or PDF`;
+                        this.actionSubtitle = `To: ${recipientLabel} • Review, edit & send as Text or PDF`;
                         this.emit();
                         this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein, Send as Text ya Send as PDF par click karein.`);
                         clearTimeout(this.hideTimer);
@@ -1842,7 +1842,7 @@ export class WebVoiceAssistantController {
                         this.mode = 'DRAFT_PREVIEW';
                         this.isVisible = true;
                         this.actionTitle = this.draftPreview.title;
-                        this.actionSubtitle = `To: ${recipientLabel} â€¢ Edit or tap Send`;
+                        this.actionSubtitle = `To: ${recipientLabel} • Edit or tap Send`;
                         this.emit();
                         this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein ya Send par click karein.`);
                         clearTimeout(this.hideTimer);
@@ -1872,7 +1872,7 @@ export class WebVoiceAssistantController {
                             }));
 
                           const wantMemSnippets = /\b(?:bheja\s+tha|bataya\s+tha|likha\s+tha|kaha\s+tha|bola\s+tha|diya\s+tha|yaad|kaunsa|important\s+kaam|unread\s+messages?\s+mein|chat\s+history|pichle\s+messages?)\b/i.test(transcript) ||
-                            /(?:à¤­à¥‡à¤œà¤¾\s+à¤¥à¤¾|à¤¬à¤¤à¤¾à¤¯à¤¾\s+à¤¥à¤¾|à¤²à¤¿à¤–à¤¾\s+à¤¥à¤¾|à¤¯à¤¾à¤¦\s+à¤¹à¥ˆ|à¤œà¤°à¥‚à¤°à¥€\s+à¤•à¤¾à¤®)/.test(transcript);
+                            /(?:भेजा\s+था|बताया\s+था|लिखा\s+था|याद\s+है|जरूरी\s+काम)/.test(transcript);
                           const memorySnippets = wantMemSnippets ? (this.cb.getMemorySnippets?.(transcript) || []) : [];
                           const memorySnippets = !aiHints && transcript.length > 6
                             ? (this.cb.getMemorySnippets?.(transcript) || []).slice(0, 40)
@@ -2519,4 +2519,3 @@ export class WebVoiceAssistantController {
                             this.emit();
                             this.refreshPassiveWake();
                           }
-
