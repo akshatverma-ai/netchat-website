@@ -19,6 +19,30 @@ import { uploadMediaFile, forwardMediaAccess, normalizeMediaUrl } from './mediaS
 import { notifyChatMessage } from './notifyService.js';
 import { getWebSettings } from './settingsService.js';
 
+export const EPHEMERAL_TTL_MS = 86_400_000;
+const chatAutoDeleteCache = new Map();
+
+export function isChatAutoDelete24h(chatId) {
+  return Boolean(chatId && chatAutoDeleteCache.get(chatId) === true);
+}
+
+export async function setChatAutoDelete24h(chatId, enabled) {
+  if (!chatId) return;
+  const val = Boolean(enabled);
+  chatAutoDeleteCache.set(chatId, val);
+  try {
+    await updateDoc(doc(db, 'chats', chatId), {
+      autoDelete24h: val,
+      updatedAt: Timestamp.now(),
+    });
+  } catch {
+    await setDoc(doc(db, 'chats', chatId), { id: chatId, autoDelete24h: val, updatedAt: Timestamp.now() }, { merge: true }).catch(() => {});
+  }
+  if (String(chatId).startsWith('grp_')) {
+    await updateDoc(doc(db, 'groups', chatId), { autoDelete24h: val }).catch(() => {});
+  }
+}
+
 export function getCanonicalParticipants(uidA, uidB) {
   return uidA < uidB ? [uidA, uidB] : [uidB, uidA];
 }
@@ -179,6 +203,9 @@ export async function sendTextMessage({ chatId = null, recipientUid, text, reply
   if (user.email) {
     payload.senderEmail = user.email.trim().toLowerCase();
   }
+  if (isChatAutoDelete24h(effectiveChatId)) {
+    payload.expiresAt = Date.now() + EPHEMERAL_TTL_MS;
+  }
   if (replyTo?.id) {
     payload.replyTo = {
       id: String(replyTo.id),
@@ -277,6 +304,9 @@ export async function sendMediaMessage({
   }
   if (senderName || isGroup) {
     payload.senderName = (senderName || user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 60);
+  }
+  if (isChatAutoDelete24h(effectiveChatId)) {
+    payload.expiresAt = Date.now() + EPHEMERAL_TTL_MS;
   }
   if (replyTo?.id) {
     payload.replyTo = {
@@ -548,10 +578,11 @@ export function listenPeerTyping(chatId, peerUid, callback) {
  * Unified real-time chat & contact manager mirroring NetchatRepository.kt.
  */
 export class NetchatWebStore {
-  constructor(uid, onStateChange, onNewIncomingMessage = null) {
+  constructor(uid, onStateChange, onNewIncomingMessage = null, onDocumentMessageSeen = null) {
     this.uid = uid;
     this.onStateChange = onStateChange;
     this.onNewIncomingMessage = onNewIncomingMessage;
+    this.onDocumentMessageSeen = onDocumentMessageSeen;
     this.contactsMap = new Map(); // contactUid -> contact
     this.chatsMap = new Map(); // chatId -> chat doc
     this.messagesMap = new Map(); // chatId -> array of messages
@@ -630,6 +661,8 @@ export class NetchatWebStore {
         const nextChats = new Map();
         snapshot.forEach((d) => {
           const data = d.data() || {};
+          const autoDelete24h = Boolean(data.autoDelete24h);
+          chatAutoDeleteCache.set(d.id, autoDelete24h);
           if (data.isGroup === true || d.id.startsWith('grp_')) {
             this.ensureMessagesListener(d.id);
             return;
@@ -642,6 +675,7 @@ export class NetchatWebStore {
             id: d.id,
             peerUid,
             participants,
+            autoDelete24h,
             lastMessageText: data.lastMessageText || '',
             lastMessageAt: tsToMillis(data.lastMessageAt || data.updatedAt || data.createdAt),
             lastSenderId: data.lastSenderId || '',
@@ -724,17 +758,26 @@ export class NetchatWebStore {
           const resolvedMsgId = data.id || d.id;
           if (this.deletedForMeIds.has(resolvedMsgId)) return;
 
+          const expiresAt = data.expiresAt
+            ? (typeof data.expiresAt === 'number' ? data.expiresAt : tsToMillis(data.expiresAt))
+            : 0;
+          if (expiresAt > 0 && expiresAt <= Date.now()) {
+            deleteDoc(d.ref).catch(() => {});
+            return;
+          }
+
           const msgType = String(data.type || 'TEXT').toUpperCase();
           const thumbUrl = data.thumbnailUrl
             ? normalizeMediaUrl(data.thumbnailUrl)
             : (resolvedMediaUrl && msgType === 'VIDEO' ? `${resolvedMediaUrl}_thumb` : null);
 
-          list.push({
+          const msgObj = {
             id: data.id || d.id,
             chatId,
             senderId,
             recipientId,
             senderEmail: data.senderEmail || '',
+            senderName: data.senderName || '',
             text: data.text || '',
             type: msgType,
             mediaUrl: resolvedMediaUrl,
@@ -749,7 +792,20 @@ export class NetchatWebStore {
             deliveredTo,
             readBy,
             createdAt,
-          });
+            expiresAt,
+          };
+          list.push(msgObj);
+          const isDocOrPdf = !msgObj.deletedForEveryone && resolvedMediaUrl && (
+            msgType === 'DOCUMENT' ||
+            msgType === 'FILE' ||
+            String(msgObj.mimeType || '').includes('pdf') ||
+            String(msgObj.fileName || '').toLowerCase().endsWith('.pdf')
+          );
+          if (isDocOrPdf) {
+            try {
+              this.onDocumentMessageSeen?.(msgObj);
+            } catch { }
+          }
 
           // Acknowledge delivery & read receipts when appropriate
           if (senderId !== this.uid && recipientId === this.uid) {
@@ -894,6 +950,7 @@ export class NetchatWebStore {
         lastSenderId: lastMsg?.senderId || chatMeta?.lastSenderId || '',
         lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,
         unreadCount,
+        autoDelete24h: Boolean(chatAutoDeleteCache.get(chatId) ?? chatMeta?.autoDelete24h),
       });
     }
 
@@ -927,10 +984,24 @@ export class NetchatWebStore {
         lastSenderId: lastMsg?.senderId || chatMeta.lastSenderId || '',
         lastMsgStatus: lastMsg ? this.computeStatus(lastMsg, peerUid) : null,
         unreadCount,
+        autoDelete24h: Boolean(chatAutoDeleteCache.get(chatId) ?? chatMeta.autoDelete24h),
       });
     }
 
     return Array.from(convByChatId.values()).sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0));
+  }
+
+  purgeExpiredLocalMessages() {
+    const now = Date.now();
+    let changed = false;
+    for (const [chatId, msgs] of this.messagesMap.entries()) {
+      const kept = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
+      if (kept.length !== msgs.length) {
+        this.messagesMap.set(chatId, kept);
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
   }
 
   computeStatus(msg, peerUid) {

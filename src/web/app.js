@@ -21,7 +21,21 @@ import {
   forwardChatMessage,
   setTypingStatus,
   listenPeerTyping,
+  setChatAutoDelete24h,
+  isChatAutoDelete24h,
 } from './chatService.js';
+import {
+  observeVaultItems,
+  loadCachedVaultItems,
+  indexVaultDocument,
+  deleteVaultItem,
+  deleteVaultItems,
+} from './vaultService.js';
+import {
+  openMediaSendStudioModal,
+  openAiWriterModal,
+  renderVaultTabView,
+} from './productivityModals.js';
 import {
   detectMediaType,
   compressImageIfNeeded,
@@ -93,6 +107,8 @@ const handledAutoPilotMsgIds = new Set();
 let autoPilotTickerId = null;
 let profileDocUnsub = null;
 let groupsUnsub = null;
+let vaultUnsub = null;
+let expirySweepTimer = null;
 
 let appState = {
   activeTab: 'chats', // 'chats' | 'calls' | 'nearby' | 'groups' | 'outbox' | 'profile'
@@ -111,6 +127,15 @@ let appState = {
   isPeerTyping: false,
   replyTo: null,
   uploadProgress: null,
+  vaultItems: [],
+  vaultFilter: 'all',
+  vaultQuery: '',
+  vaultSelectMode: false,
+  vaultSelectedIds: new Set(),
+  splitMode: false,
+  secondaryChatId: null,
+  focusedPane: 1,
+  secondaryReplyTo: null,
   call: { state: 'IDLE', session: null, isMuted: false, isVideoOff: false, durationSec: 0, hasRemoteVideo: false },
 };
 
@@ -347,7 +372,7 @@ function renderWorkspaceSkeleton() {
             </div>
 
             <div class="nc-rail-item-wrap">
-              <button type="button" class="nc-rail-btn ${appState.activeTab === 'outbox' ? 'active' : ''}" data-rail-tab="outbox" title="Offline Outbox">
+              <button type="button" class="nc-rail-btn ${appState.activeTab === 'outbox' ? 'active' : ''}" data-rail-tab="outbox" title="Permanent Vault &amp; Outbox">
                 <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
                 </svg>
@@ -367,8 +392,9 @@ function renderWorkspaceSkeleton() {
       <!-- Left Screen Host matching Android Chats / Calls / Nearby / Groups / Outbox / Profile -->
       <aside id="tabPaneHost" class="nc-sidebar"></aside>
 
-      <!-- Right Detail Pane (ChatDetailScreen.kt) -->
+      <!-- Right Detail Pane (ChatDetailScreen.kt + Dual Split Pane) -->
       <main id="mainPaneEl" class="nc-main-pane">
+        <div id="primaryChatPane" class="nc-split-pane nc-pane-focused" style="flex:1;width:100%;">
         <div id="welcomePane" class="nc-welcome-pane">
           <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:16px;">${logoSvg(56)}</div>
           <h2>Netchat</h2>
@@ -395,6 +421,8 @@ function renderWorkspaceSkeleton() {
 
             <div class="nc-icon-actions">
               <button type="button" id="savePeerBtn" class="nc-unsaved-pill" style="display:none;">+ Save</button>
+              <button type="button" id="ttl24hBtn" class="nc-ttl-pill" title="Toggle 24-Hour Auto-Delete">⏱ 24h: Off</button>
+              <button type="button" id="splitToggleBtn" class="nc-icon-btn" title="Dual-Chat Split View (2 Chats)">⊞</button>
               <button type="button" id="voiceCallBtn" class="nc-icon-btn" title="Voice Call">
                 <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
@@ -434,7 +462,7 @@ function renderWorkspaceSkeleton() {
           <div id="composerLockedBanner" style="display:none; padding:12px 16px; text-align:center; font-size:12.5px; font-weight:600; color:var(--nc-text-dim); border-top:1px solid var(--nc-glass-border); background:var(--nc-glass-white);">Only group admins can send messages</div>
 
           <div id="chatComposerRow" class="nc-composer">
-            <button type="button" id="attachMediaBtn" class="nc-composer-plus" title="Attach Photo or Video">
+            <button type="button" id="attachMediaBtn" class="nc-composer-plus" title="Photos, PDF Studio or Video">
               <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14"/>
               </svg>
@@ -455,6 +483,8 @@ function renderWorkspaceSkeleton() {
 
             <textarea id="composerInput" class="nc-composer-input" rows="1" placeholder="Message..."></textarea>
 
+            <button type="button" id="aiWriteBtn" class="nc-ai-write-pill" title="AI Write Editable Draft">✨ AI Write</button>
+
             <button type="button" id="micBtn" class="nc-icon-btn" style="width:34px; height:34px; border:none; background:transparent;" title="Record Voice Note">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
@@ -463,6 +493,46 @@ function renderWorkspaceSkeleton() {
 
             <button type="button" id="sendMsgBtn" class="nc-send-btn" title="Send">
               <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        </div>
+
+        <div id="secondaryChatPane" class="nc-split-pane" style="display:none;">
+          <header class="nc-chat-header">
+            <div class="nc-chat-header-left" style="flex:1;min-width:0;gap:8px;">
+              <div id="peerHeaderAvatar2" class="nc-avatar" style="width:34px; height:34px; font-size:13px;">2</div>
+              <select id="secondaryChatSelect" class="nc-input" style="height:32px;padding:0 8px;font-size:13px;font-weight:700;max-width:210px;"></select>
+              <span id="peerHeaderStatus2" class="nc-peer-status" style="font-size:11px;"></span>
+            </div>
+            <div class="nc-icon-actions">
+              <button type="button" id="ttl24hBtn2" class="nc-ttl-pill" title="Toggle 24h Auto-Delete">⏱ 24h: Off</button>
+              <button type="button" id="closeSplitBtn2" class="nc-icon-btn" title="Close 2nd Pane" style="color:var(--nc-error);">✕</button>
+            </div>
+          </header>
+
+          <div id="messagesArea2" class="nc-messages-area"></div>
+
+          <div id="replyBanner2" class="nc-reply-banner" style="display:none;">
+            <div>
+              <strong id="replyBannerSender2" style="color:var(--nc-purple);">Replying</strong>
+              <div id="replyBannerText2" style="color:var(--nc-text-dim);"></div>
+            </div>
+            <button type="button" id="cancelReplyBtn2" class="nc-icon-btn" style="width:28px; height:28px;">✕</button>
+          </div>
+
+          <div id="chatComposerRow2" class="nc-composer">
+            <button type="button" id="attachMediaBtn2" class="nc-composer-plus" title="Photos or PDF Studio">
+              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+            </button>
+            <textarea id="composerInput2" class="nc-composer-input" rows="1" placeholder="Message 2nd chat..."></textarea>
+            <button type="button" id="aiWriteBtn2" class="nc-ai-write-pill" title="AI Write Editable Draft">✨ AI Write</button>
+            <button type="button" id="sendMsgBtn2" class="nc-send-btn" title="Send">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
               </svg>
             </button>
@@ -1249,47 +1319,68 @@ function renderGroupsTabScreen(host) {
   });
 }
 
-/* ---- Tab 5: OfflineOutboxScreen.kt ---- */
+/* ---- Tab 5: Permanent Cloud Vault & Offline Outbox ---- */
 function renderOutboxTabScreen(host) {
-  host.innerHTML = `
-    <div class="nc-screen-stack">
-      <div class="nc-screen-header">
-        <div class="nc-screen-header-left">
-          <button type="button" id="outboxBackBtn" class="nc-header-icon-btn" title="Back">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <polyline points="15 18 9 12 15 6"/><line x1="9" y1="12" x2="21" y2="12"/>
-            </svg>
-          </button>
-          <h2>Offline Outbox</h2>
-        </div>
-      </div>
-
-      <div class="nc-glass-card" style="display:flex; align-items:center; gap:12px; border-radius:18px;">
-        <div style="width:36px; height:36px; border-radius:10px; background:rgba(139,92,246,0.15); color:var(--nc-purple); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
-            <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
-          </svg>
-        </div>
-        <div>
-          <div style="font-size:13.5px; font-weight:700; color:var(--nc-text);">Store-and-Forward Envelope Queue</div>
-          <div style="font-size:12px; color:var(--nc-text-dim); line-height:1.4;">Outbox envelopes persist in SQLite and automatically relay when a peer or bridge is encountered.</div>
-        </div>
-      </div>
-
-      <div class="nc-empty-state">
-        <div class="nc-empty-icon-circle" style="background:rgba(16,185,129,0.14); color:var(--nc-green);">
-          <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
-          </svg>
-        </div>
-        <h3>Outbox is Clean</h3>
-        <p>All cryptographic envelopes have been relayed and confirmed delivered across the mesh.</p>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('outboxBackBtn')?.addEventListener('click', () => switchTab('chats'));
+  renderVaultTabView(host, {
+    items: appState.vaultItems || [],
+    vaultFilter: appState.vaultFilter || 'all',
+    vaultQuery: appState.vaultQuery || '',
+    selectMode: Boolean(appState.vaultSelectMode),
+    selectedIds: appState.vaultSelectedIds || new Set(),
+    resolvedMediaUrls,
+    showToast,
+    onBack: () => switchTab('chats'),
+    onFilterChange: (nextFilter) => {
+      appState.vaultFilter = nextFilter;
+      renderOutboxTabScreen(host);
+    },
+    onSearchChange: (nextQ) => {
+      appState.vaultQuery = nextQ;
+      renderOutboxTabScreen(host);
+    },
+    onToggleSelectMode: () => {
+      appState.vaultSelectMode = !appState.vaultSelectMode;
+      if (!appState.vaultSelectMode) appState.vaultSelectedIds.clear();
+      renderOutboxTabScreen(host);
+    },
+    onToggleItemSelect: (id) => {
+      if (!id) return;
+      if (appState.vaultSelectedIds.has(id)) appState.vaultSelectedIds.delete(id);
+      else appState.vaultSelectedIds.add(id);
+      renderOutboxTabScreen(host);
+    },
+    onForwardItem: (item) => {
+      openForwardModal({
+        id: item.messageId || item.id,
+        type: 'DOCUMENT',
+        text: `📄 ${item.fileName}`,
+        fileName: item.fileName,
+        fileSizeBytes: item.fileSizeBytes,
+        mimeType: item.mimeType,
+        mediaUrl: item.mediaUrl,
+      });
+    },
+    onDeleteItem: async (item) => {
+      if (!currentUser || !item?.id) return;
+      if (!window.confirm(`Remove "${item.fileName}" from Permanent Vault?`)) return;
+      await deleteVaultItem(currentUser.uid, item.id);
+      appState.vaultItems = (appState.vaultItems || []).filter((x) => x.id !== item.id);
+      showToast('Removed from Vault');
+      renderOutboxTabScreen(host);
+    },
+    onDeleteSelected: async () => {
+      const ids = Array.from(appState.vaultSelectedIds || []);
+      if (!currentUser || !ids.length) return;
+      if (!window.confirm(`Delete ${ids.length} selected file(s) from Permanent Vault?`)) return;
+      await deleteVaultItems(currentUser.uid, ids);
+      const idSet = new Set(ids);
+      appState.vaultItems = (appState.vaultItems || []).filter((x) => !idSet.has(x.id));
+      appState.vaultSelectedIds.clear();
+      appState.vaultSelectMode = false;
+      showToast(`Deleted ${ids.length} file(s) from Vault`);
+      renderOutboxTabScreen(host);
+    },
+  });
 }
 
 /* ---- Tab 6: Full WhatsApp-Style Settings & Profile ---- */
@@ -1754,28 +1845,189 @@ function bindWorkspaceEvents() {
     renderReplyBanner();
   });
 
-  document.getElementById('attachMediaBtn')?.addEventListener('click', () => mediaPickerInput?.click());
-  document.getElementById('attachDocBtn')?.addEventListener('click', () => docPickerInput?.click());
+  document.getElementById('attachMediaBtn')?.addEventListener('click', () => {
+    appState.focusedPane = 1;
+    mediaPickerInput?.click();
+  });
+  document.getElementById('attachMediaBtn2')?.addEventListener('click', () => {
+    appState.focusedPane = 2;
+    mediaPickerInput?.click();
+  });
+  document.getElementById('attachDocBtn')?.addEventListener('click', () => {
+    appState.focusedPane = 1;
+    docPickerInput?.click();
+  });
+
+  const handlePickedFilesForConv = async (fileList, targetConv) => {
+    if (!targetConv || !fileList?.length) return;
+    const files = Array.from(fileList);
+    const allImages = files.every((f) => String(f.type || '').startsWith('image/'));
+    if (allImages) {
+      await openMediaSendStudioModal({
+        files,
+        targetConv,
+        openAppModal,
+        closeAppModal,
+        showToast,
+        onSendPhotos: async (orderedPhotos) => {
+          for (const photo of orderedPhotos) {
+            await handleFileUpload(photo, 'IMAGE', targetConv);
+          }
+        },
+        onSendPdf: async (pdfFile) => {
+          await handleFileUpload(pdfFile, 'DOCUMENT', targetConv);
+          showToast(`📄 Sent ${pdfFile.name} & archived in Vault`);
+        },
+      });
+    } else {
+      for (const file of files) {
+        await handleFileUpload(file, null, targetConv);
+      }
+    }
+  };
 
   mediaPickerInput?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+    const picked = Array.from(e.target.files || []);
     e.target.value = '';
-    if (file) await handleFileUpload(file);
+    const targetConv = appState.splitMode && appState.focusedPane === 2
+      ? getConversationById(appState.secondaryChatId)
+      : getActiveConversation();
+    await handlePickedFilesForConv(picked, targetConv);
   });
   docPickerInput?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (file) await handleFileUpload(file, 'DOCUMENT');
+    const targetConv = appState.splitMode && appState.focusedPane === 2
+      ? getConversationById(appState.secondaryChatId)
+      : getActiveConversation();
+    if (file && targetConv) await handleFileUpload(file, 'DOCUMENT', targetConv);
   });
 
   const mainPane = document.getElementById('mainPaneEl');
   mainPane?.addEventListener('dragover', (e) => e.preventDefault());
   mainPane?.addEventListener('drop', async (e) => {
     e.preventDefault();
-    const file = e.dataTransfer?.files?.[0];
-    if (file && getActiveConversation()) {
-      await handleFileUpload(file);
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    const targetConv = appState.splitMode && e.target?.closest('#secondaryChatPane')
+      ? getConversationById(appState.secondaryChatId)
+      : getActiveConversation();
+    await handlePickedFilesForConv(dropped, targetConv);
+  });
+
+  document.getElementById('aiWriteBtn')?.addEventListener('click', () => {
+    const conv = getActiveConversation();
+    const ta = document.getElementById('composerInput');
+    if (conv && ta) {
+      openAiWriterModal({
+        targetInputEl: ta,
+        conv,
+        currentUser,
+        userDocProfile,
+        recentMessages: appState.messages || [],
+        openAppModal,
+        closeAppModal,
+        showToast,
+      });
     }
+  });
+  document.getElementById('aiWriteBtn2')?.addEventListener('click', () => {
+    const conv = getConversationById(appState.secondaryChatId);
+    const ta = document.getElementById('composerInput2');
+    if (conv && ta) {
+      openAiWriterModal({
+        targetInputEl: ta,
+        conv,
+        currentUser,
+        userDocProfile,
+        recentMessages: store?.getMessages(conv.chatId) || [],
+        openAppModal,
+        closeAppModal,
+        showToast,
+      });
+    }
+  });
+
+  const toggle24hForConv = async (conv) => {
+    if (!conv) return;
+    const next = !isChatAutoDelete24h(conv.chatId);
+    await setChatAutoDelete24h(conv.chatId, next);
+    renderActiveChatShell();
+    showToast(next ? `⏱ 24h Auto-Delete ON for ${conv.name} (Vault stays safe)` : `⏱ 24h Auto-Delete OFF`);
+  };
+  document.getElementById('ttl24hBtn')?.addEventListener('click', () => toggle24hForConv(getActiveConversation()));
+  document.getElementById('ttl24hBtn2')?.addEventListener('click', () => toggle24hForConv(getConversationById(appState.secondaryChatId)));
+
+  document.getElementById('splitToggleBtn')?.addEventListener('click', () => {
+    appState.splitMode = !appState.splitMode;
+    if (appState.splitMode && !appState.secondaryChatId) {
+      const other = (appState.conversations || []).find((c) => c.chatId !== appState.activeChatId);
+      appState.secondaryChatId = other?.chatId || appState.activeChatId || null;
+      if (appState.secondaryChatId) store?.ensureMessagesListener?.(appState.secondaryChatId);
+    }
+    appState.focusedPane = appState.splitMode ? 2 : 1;
+    renderActiveChatShell();
+  });
+  document.getElementById('closeSplitBtn2')?.addEventListener('click', () => {
+    appState.splitMode = false;
+    appState.focusedPane = 1;
+    renderActiveChatShell();
+  });
+  document.getElementById('secondaryChatSelect')?.addEventListener('change', (e) => {
+    const cid = e.target.value;
+    if (cid) {
+      appState.secondaryChatId = cid;
+      appState.focusedPane = 2;
+      store?.ensureMessagesListener?.(cid);
+      renderSecondaryChatPane();
+    }
+  });
+  document.getElementById('primaryChatPane')?.addEventListener('mousedown', () => {
+    if (appState.splitMode && appState.focusedPane !== 1) {
+      appState.focusedPane = 1;
+      updateSplitFocusClasses();
+    }
+  });
+  document.getElementById('secondaryChatPane')?.addEventListener('mousedown', () => {
+    if (appState.splitMode && appState.focusedPane !== 2) {
+      appState.focusedPane = 2;
+      updateSplitFocusClasses();
+    }
+  });
+  const sendSecondaryText = async () => {
+    const conv2 = getConversationById(appState.secondaryChatId);
+    const input2 = document.getElementById('composerInput2');
+    if (!conv2 || !input2) return;
+    const text = input2.value.trim();
+    if (!text) return;
+    const replyTo = appState.secondaryReplyTo;
+    appState.secondaryReplyTo = null;
+    renderReplyBanner2();
+    input2.value = '';
+    input2.style.height = 'auto';
+    const myName = userDocProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || 'Member';
+    try {
+      if (conv2.isGroup) {
+        await sendGroupTextMessage({ groupId: conv2.chatId, text, replyTo, senderName: myName });
+      } else {
+        onUserSentManualMessage(conv2.chatId);
+        await sendTextMessage({ chatId: conv2.chatId, recipientUid: conv2.peerUid, text, replyTo, senderName: myName });
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to send');
+      input2.value = text;
+    }
+  };
+  document.getElementById('sendMsgBtn2')?.addEventListener('click', sendSecondaryText);
+  document.getElementById('composerInput2')?.addEventListener('keydown', (e) => {
+    const enterSends = getWebSettings(currentUser?.uid).enterKeySends !== false;
+    if (enterSends && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendSecondaryText();
+    }
+  });
+  document.getElementById('cancelReplyBtn2')?.addEventListener('click', () => {
+    appState.secondaryReplyTo = null;
+    renderReplyBanner2();
   });
 
   document.getElementById('micBtn')?.addEventListener('click', startVoiceRecording);
@@ -2047,8 +2299,8 @@ function attachCallPipInteractions() {
 }
 
 /* ================= MEDIA, VOICE NOTES & WEBRTC CALLING ================= */
-async function handleFileUpload(rawFile, forcedType = null) {
-  const conv = getActiveConversation();
+async function handleFileUpload(rawFile, forcedType = null, overrideConv = null) {
+  const conv = overrideConv || getActiveConversation();
   if (!conv) return;
   const mediaType = forcedType || detectMediaType(rawFile);
   const uploadBar = document.getElementById('uploadBar');
@@ -2194,11 +2446,11 @@ async function initiateWebRtcCall(isVideo) {
 }
 
 /* ================= CHAT LIST & CHAT DETAIL RENDERING ================= */
-function getActiveConversation() {
-  if (!appState.activeChatId) return null;
-  const direct = appState.conversations.find((c) => c.chatId === appState.activeChatId);
+function getConversationById(chatId) {
+  if (!chatId) return null;
+  const direct = appState.conversations.find((c) => c.chatId === chatId);
   if (direct) return direct;
-  const grp = (appState.groups || []).find((g) => g.id === appState.activeChatId);
+  const grp = (appState.groups || []).find((g) => g.id === chatId);
   if (grp) {
     return {
       chatId: grp.id,
@@ -2212,9 +2464,14 @@ function getActiveConversation() {
       lastSeen: 0,
       isGroup: true,
       group: grp,
+      autoDelete24h: isChatAutoDelete24h(grp.id) || Boolean(grp.autoDelete24h),
     };
   }
   return null;
+}
+
+function getActiveConversation() {
+  return getConversationById(appState.activeChatId);
 }
 
 function renderGroupMentionBar(conv, inputEl) {
@@ -2346,8 +2603,78 @@ function renderChatList() {
     .join('');
 
   listEl.querySelectorAll('.nc-chat-item').forEach((item) => {
-    item.addEventListener('click', () => openChatInUi(item.dataset.chatId));
+    item.addEventListener('click', () => {
+      const cid = item.dataset.chatId;
+      if (!cid) return;
+      if (appState.splitMode && appState.focusedPane === 2) {
+        appState.secondaryChatId = cid;
+        store?.ensureMessagesListener?.(cid);
+        renderActiveChatShell();
+      } else {
+        openChatInUi(cid);
+      }
+    });
   });
+}
+
+function updateSplitFocusClasses() {
+  const p1 = document.getElementById('primaryChatPane');
+  const p2 = document.getElementById('secondaryChatPane');
+  if (p1) p1.classList.toggle('nc-pane-focused', appState.focusedPane !== 2);
+  if (p2) p2.classList.toggle('nc-pane-focused', appState.focusedPane === 2);
+}
+
+function renderReplyBanner2() {
+  const banner = document.getElementById('replyBanner2');
+  if (!banner) return;
+  if (!appState.secondaryReplyTo) {
+    banner.style.display = 'none';
+    return;
+  }
+  banner.style.display = 'flex';
+  document.getElementById('replyBannerSender2').textContent = `Replying to ${appState.secondaryReplyTo.sender}`;
+  document.getElementById('replyBannerText2').textContent = appState.secondaryReplyTo.text;
+}
+
+function renderSecondaryChatPane() {
+  const mainEl = document.getElementById('mainPaneEl');
+  const secPane = document.getElementById('secondaryChatPane');
+  if (!mainEl || !secPane) return;
+
+  const isSplit = Boolean(appState.splitMode && appState.activeChatId);
+  mainEl.classList.toggle('nc-split-active', isSplit);
+  secPane.style.display = isSplit ? 'flex' : 'none';
+  document.getElementById('splitToggleBtn')?.classList.toggle('active', isSplit);
+  updateSplitFocusClasses();
+  if (!isSplit) return;
+
+  const selectEl = document.getElementById('secondaryChatSelect');
+  const allOptions = [
+    ...(appState.conversations || []),
+    ...(appState.groups || []).map((g) => ({ chatId: g.id, name: g.name || 'Group' })),
+  ];
+  if (selectEl) {
+    selectEl.innerHTML = allOptions
+      .map((c) => `<option value="${escapeHtml(c.chatId)}" ${c.chatId === appState.secondaryChatId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
+      .join('');
+  }
+  const conv2 = getConversationById(appState.secondaryChatId) || getActiveConversation();
+  if (!conv2) return;
+  const av2 = document.getElementById('peerHeaderAvatar2');
+  if (av2) {
+    av2.style.background = conv2.color || 'var(--nc-purple)';
+    av2.innerHTML = conv2.photoURL
+      ? `<img src="${escapeHtml(conv2.photoURL)}" alt="${escapeHtml(conv2.name)}">`
+      : escapeHtml((conv2.name?.[0] || '2').toUpperCase());
+  }
+  const ttlBtn2 = document.getElementById('ttl24hBtn2');
+  const is24h = isChatAutoDelete24h(conv2.chatId);
+  if (ttlBtn2) {
+    ttlBtn2.classList.toggle('active', is24h);
+    ttlBtn2.textContent = is24h ? '⏱ 24h: ON' : '⏱ 24h: Off';
+  }
+  const msgs2 = store?.getMessages(conv2.chatId) || [];
+  renderMessagesListInto(document.getElementById('messagesArea2'), conv2, msgs2, 2);
 }
 
 function renderActiveChatHeader() {
@@ -2362,6 +2689,13 @@ function renderActiveChatHeader() {
   const videoCallBtn = document.getElementById('videoCallBtn');
   if (voiceCallBtn) voiceCallBtn.style.display = conv.isGroup ? 'none' : 'inline-flex';
   if (videoCallBtn) videoCallBtn.style.display = conv.isGroup ? 'none' : 'inline-flex';
+
+  const ttlBtn = document.getElementById('ttl24hBtn');
+  const is24h = isChatAutoDelete24h(conv.chatId);
+  if (ttlBtn) {
+    ttlBtn.classList.toggle('active', is24h);
+    ttlBtn.textContent = is24h ? '⏱ 24h: ON' : '⏱ 24h: Off';
+  }
 
   if (avatarEl) {
     avatarEl.style.background = conv.color;
@@ -2464,6 +2798,7 @@ function renderActiveChatShell() {
   renderActiveChatHeader();
   renderAiTwinBanner(conv);
   renderMessages();
+  renderSecondaryChatPane();
 }
 
 function getMessageStatusForUi(msg, peerUid, isGroup = false) {
@@ -2567,6 +2902,14 @@ async function openContactInfoModal(conv) {
       <div style="font-size:13.5px;font-weight:600;color:var(--nc-text);margin-top:4px;">${escapeHtml(bio)}</div>
     </div>
 
+    <div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.08);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:700;color:#9A3412;">⏱ 24-Hour Auto-Delete</div>
+        <div style="font-size:11px;color:var(--nc-text-dim);">New messages vanish after 24h (Vault stays safe)</div>
+      </div>
+      <button type="button" id="ciTtl24hSwitch" class="nc-switch ${isChatAutoDelete24h(conv.chatId) ? 'on' : ''}" aria-pressed="${isChatAutoDelete24h(conv.chatId)}"></button>
+    </div>
+
     <div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(248,250,252,0.9);border:1px solid rgba(226,232,240,0.8);">
       <div style="font-size:11px;font-weight:700;color:var(--nc-text-dim);">SHARED MEDIA &amp; LINKS (${sharedMedia.length + sharedLinks.length})</div>
       <div style="font-size:12px;color:var(--nc-text-dim);margin-top:4px;">${sharedMedia.length} media file(s), ${sharedLinks.length} link(s)</div>
@@ -2578,6 +2921,13 @@ async function openContactInfoModal(conv) {
     </div>
   `);
 
+  document.getElementById('ciTtl24hSwitch')?.addEventListener('click', async () => {
+    const next = !isChatAutoDelete24h(conv.chatId);
+    await setChatAutoDelete24h(conv.chatId, next);
+    showToast(next ? '⏱ 24h Auto-Delete enabled' : '⏱ 24h Auto-Delete disabled');
+    renderActiveChatShell();
+    openContactInfoModal(conv);
+  });
   document.getElementById('ciAvatarPreview')?.addEventListener('click', () => {
     if (photoURL) {
       closeAppModal();
@@ -2961,15 +3311,16 @@ function hydrateMediaNode(container, msg) {
 }
 
 function renderMessages() {
-  const area = document.getElementById('messagesArea');
-  const conv = getActiveConversation();
+  renderMessagesListInto(document.getElementById('messagesArea'), getActiveConversation(), appState.messages, 1);
+}
+
+function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
   if (!area || !conv) return;
 
-  const msgs = appState.messages;
   const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 140;
 
   const fingerprint = msgs
-    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${getMessageStatusForUi(m, conv.peerUid, conv.isGroup)}`)
+    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${m.expiresAt || 0}:${getMessageStatusForUi(m, conv.peerUid, conv.isGroup)}`)
     .join('|');
   if (area.dataset.fingerprint === fingerprint && area.dataset.chatId === conv.chatId) {
     return;
@@ -3064,6 +3415,7 @@ function renderMessages() {
           <div class="nc-media-slot"></div>
           ${showTextLine ? `<div>${escapeHtml(displayMsgText)}</div>` : ''}
           <div class="nc-msg-footer">
+            ${msg.expiresAt > 0 && !msg.deletedForEveryone ? '<span title="24h Auto-Delete">⏱ 24h</span>' : ''}
             ${msg.edited && !msg.deletedForEveryone ? '<span>edited</span>' : ''}
             <span>${formatTime(msg.createdAt)}</span>
             ${tickHtml}
@@ -3088,13 +3440,20 @@ function renderMessages() {
     }
 
     row.querySelector('[data-act="reply"]')?.addEventListener('click', () => {
-      appState.replyTo = {
+      const rep = {
         id: msg.id,
         text: msg.text,
         sender: isOut ? 'You' : conv.name,
       };
-      renderReplyBanner();
-      document.getElementById('composerInput')?.focus();
+      if (paneNum === 2) {
+        appState.secondaryReplyTo = rep;
+        renderReplyBanner2();
+        document.getElementById('composerInput2')?.focus();
+      } else {
+        appState.replyTo = rep;
+        renderReplyBanner();
+        document.getElementById('composerInput')?.focus();
+      }
     });
 
     row.querySelector('[data-act="forward"]')?.addEventListener('click', () => {
@@ -3883,9 +4242,38 @@ window.addEventListener('beforeunload', () => {
         } catch (err) {
           console.warn('[AI Twin] Auto-reply failed:', err?.message || err);
         }
+      },
+      (docMsg) => {
+        if (!currentUser || !docMsg?.id) return;
+        const conv = getConversationById(docMsg.chatId);
+        indexVaultDocument(currentUser.uid, {
+          messageId: docMsg.id,
+          chatId: docMsg.chatId,
+          chatName: conv?.name || docMsg.senderName || 'Chat',
+          senderName: docMsg.senderId === currentUser.uid ? 'You' : (docMsg.senderName || conv?.name || 'Contact'),
+          fileName: docMsg.fileName || 'Document.pdf',
+          mimeType: docMsg.mimeType || 'application/pdf',
+          fileSizeBytes: docMsg.fileSizeBytes || 0,
+          mediaUrl: docMsg.mediaUrl || '',
+          createdAt: docMsg.createdAt || Date.now(),
+          isOutgoing: docMsg.senderId === currentUser.uid,
+          sourceType: String(docMsg.mimeType || '').includes('pdf') ? 'PDF_DOC' : 'CHAT_DOC',
+        }).catch(() => {});
       }
     );
     store.start();
+
+    appState.vaultItems = loadCachedVaultItems(user.uid);
+    vaultUnsub?.();
+    vaultUnsub = observeVaultItems(user.uid, (nextVault) => {
+      appState.vaultItems = nextVault;
+      if (appState.activeTab === 'outbox') renderActiveTabPane();
+    });
+
+    clearInterval(expirySweepTimer);
+    expirySweepTimer = setInterval(() => {
+      store?.purgeExpiredLocalMessages?.();
+    }, 60_000);
 
     appState.groups = loadCachedGroups(user.uid);
     groupsUnsub?.();
