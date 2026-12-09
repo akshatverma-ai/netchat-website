@@ -1,11 +1,11 @@
 ﻿{
-    "versionName":  "2.12.0",
-    "versionCode":  54,
-    "minSupportedVersionCode":  1,
-    "releaseDate":  "2026-12-09",
-    "apkUrl":  "https://netchatx.vercel.app/Netchat.apk",
-    "apkSizeBytes":  23447984,
-    "sha256":  "7A4C898535731D64F9EADBFCF63A59BCEC886D7B358044C04B48D5B45B2D3105",
-    "releaseNotes":  "â€¢ Official Release v2.12.0 (Build 54)\nâ€¢ Top \u0026 Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\nâ€¢ Hey Netchat Application \u0026 PDF Letter Writer: Asks smart clarifying follow-up questions, formats formal letters with your profile, shows an editable preview card, and sends directly as Text OR clean A4 PDF (auto-saved to Vault)\nâ€¢ Reliable Partial Speech Capture \u0026 Offline Letter Fallback: Never drops long spoken commands silently",
-    "isMandatory":  false
+  "versionName": "2.12.0",
+  "versionCode": 54,
+  "minSupportedVersionCode": 1,
+  "releaseDate": "2026-12-09",
+  "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
+  "apkSizeBytes": 23447984,
+  "sha256": "7A4C898535731D64F9EADBFCF63A59BCEC886D7B358044C04B48D5B45B2D3105",
+  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Top & Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\n• Multi-Turn Hey Netchat Application Writer: Saves structured clarification context across turns, asks only missing role/dates in natural Hinglish, generates complete zero-placeholder formal letters with real IST dates, and sends as Text OR A4 PDF (saved to Vault)\n• Reliable Partial Speech Capture & Offline Letter Fallback",
+  "isMandatory": false
 }
