@@ -595,6 +595,7 @@ export class WebVoiceAssistantController {
     this.currentCallState = 'NONE';
     this.conversationHistory = [];
     this.memoryAction = null;
+    this.draftPreview = null;
   }
 
   emit() {
@@ -606,6 +607,7 @@ export class WebVoiceAssistantController {
       actionSubtitle: this.actionSubtitle,
       candidates: this.pendingCandidates,
       memoryAction: this.memoryAction,
+      draftPreview: this.draftPreview,
     });
   }
 
@@ -692,8 +694,44 @@ export class WebVoiceAssistantController {
     this.pendingDisambigCmd = null;
     this.pendingCandidates = [];
     this.memoryAction = null;
+    this.draftPreview = null;
     this.emit();
     setTimeout(() => this.refreshPassiveWake(), 600);
+  }
+
+  async confirmDraftSend(editedText = null) {
+    const dp = this.draftPreview;
+    if (!dp) return;
+    const textToSend = String(editedText != null ? editedText : dp.draftText || '').trim();
+    if (!textToSend) return;
+    let target = dp.target;
+    if (!target) {
+      const convs = this.cb.getConversations?.() || [];
+      target = this.resolveWebContactFromAi({ targetContactName: dp.contactName }, convs, this.cb.getOpenChat?.() || null);
+    }
+    if (!target) {
+      this.actionTitle = 'Select a Recipient';
+      this.actionSubtitle = 'Open target chat to send this draft';
+      this.emit();
+      return;
+    }
+    this.draftPreview = null;
+    this.conversationHistory = [];
+    this.mode = 'EXECUTING';
+    this.actionTitle = `Sending to ${target.name || dp.contactName}`;
+    this.actionSubtitle = 'Message delivered';
+    this.emit();
+    try {
+      await this.cb.onSendText?.(target, textToSend);
+      const reply = `${target.name || dp.contactName} ko application bhej di hai.`;
+      this.speak(reply);
+    } catch {
+      this.actionTitle = 'Send Failed';
+      this.actionSubtitle = 'Please try again';
+      this.emit();
+    }
+    this.mode = 'IDLE';
+    this.scheduleHide(2200);
   }
 
   pickCandidate(conv) {
@@ -1110,11 +1148,27 @@ export class WebVoiceAssistantController {
           return;
         }
 
+        // 2b. Voice confirmation / cancel when a formal Draft Application Preview is open
+        if (this.draftPreview) {
+          const lowDraft = String(primaryTranscript || '').toLowerCase();
+          if (/\b(?:cancel|chhodo|discard|mat\s+bhejo|band\s+karo)\b/i.test(lowDraft)) {
+            this.cancel();
+            return;
+          }
+          if (/^(?:send|send\s+it|send\s+karo|send\s+kar\s+do|bhejo|bhej\s+do|haan\s+bhej\s+do|yes\s+send)$/i.test(lowDraft.trim())) {
+            await this.confirmDraftSend();
+            return;
+          }
+        }
+
         // 3. Optional safety guard ONLY for translate-before-send commands
         const targetLang = extractTranslationLanguage(primaryTranscript);
         const needsTranslation = Boolean(targetLang);
+        const isFormalAppOrClarifyFollowUp =
+          this.conversationHistory.length > 0 ||
+          /\b(?:application|leave\s*(?:letter|application)?|chhutti|prarthna\s*patra|formal\s+letter|apology\s+letter|resignation)\b/i.test(primaryTranscript);
         let aiHints = null;
-        if (needsTranslation && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
+        if (needsTranslation && !isFormalAppOrClarifyFollowUp && (bestCmd.type === 'SEND_TEXT' || bestCmd.type === 'SEND_TTS_VOICE')) {
           const matched = matchWebContact(bestCmd.contactQuery, convs);
           if (matched.ambiguous && matched.ambiguous.length > 1) {
             this.executeParsedWebCommand(bestRaw, bestCmd, convs);
@@ -1127,8 +1181,8 @@ export class WebVoiceAssistantController {
             targetLanguage: targetLang,
           };
         }
-    // 3b. Action-First deterministic execution when no translation is needed
-    if (!needsTranslation && bestCmd.type !== 'UNKNOWN') {
+    // 3b. Action-First deterministic execution when no translation or formal application is needed
+    if (!needsTranslation && !isFormalAppOrClarifyFollowUp && bestCmd.type !== 'UNKNOWN') {
       this.executeParsedWebCommand(bestRaw, bestCmd, convs);
       return;
     }
@@ -1185,6 +1239,8 @@ export class WebVoiceAssistantController {
                   ? (this.cb.getMemorySnippets?.(transcript) || []).slice(0, 40)
                   : [];
 
+                const senderProfile = this.cb.getSenderProfile?.() || null;
+
                 const payloadObj = {
                   transcript,
                   contacts,
@@ -1193,6 +1249,7 @@ export class WebVoiceAssistantController {
                   recentMessages,
                   memorySnippets,
                   conversationHistory: this.conversationHistory.slice(-6),
+                  senderProfile,
                   preferredLanguage,
                 };
                 if (aiHints) {
@@ -1577,6 +1634,46 @@ export class WebVoiceAssistantController {
                 this.speak(answer);
                 this.mode = 'IDLE';
                 this.scheduleHide(this.memoryAction ? 9500 : 5000);
+                return;
+              }
+
+              if (intent === 'NEEDS_CLARIFICATION') {
+                const question = result.clarifyingQuestion || result.spokenReply || 'Thodi aur detail bataiye — reason aur date kya likhni hai?';
+                this.draftPreview = null;
+                this.conversationHistory.push({ role: 'user', content: String(rawTranscript).slice(0, 320) });
+                this.conversationHistory.push({ role: 'assistant', content: String(question).slice(0, 320) });
+                if (this.conversationHistory.length > 6) {
+                  this.conversationHistory = this.conversationHistory.slice(-6);
+                }
+                this.mode = 'EXECUTING';
+                this.actionTitle = 'Clarifying Details...';
+                this.actionSubtitle = question;
+                this.emit();
+                this.speak(question, () => this.startFollowUpWindow(9000));
+                return;
+              }
+
+              if (intent === 'DRAFT_APPLICATION_PREVIEW') {
+                const target = this.resolveWebContactFromAi(result, convs, openConv);
+                const draftText = String(result.messageBody || '').trim();
+                if (!draftText) {
+                  this.executeAiWebResult({ ...result, intent: 'NEEDS_CLARIFICATION', clarifyingQuestion: 'Application ka exact content aur reason bataiye?' }, rawTranscript, convs);
+                  return;
+                }
+                const recipientLabel = target?.name || result.targetContactName || openConv?.name || 'Contact';
+                this.draftPreview = {
+                  target,
+                  contactName: recipientLabel,
+                  draftText,
+                  title: result.draftTitle || 'Application / Letter Preview',
+                };
+                this.mode = 'DRAFT_PREVIEW';
+                this.isVisible = true;
+                this.actionTitle = this.draftPreview.title;
+                this.actionSubtitle = `To: ${recipientLabel} • Edit or tap Send`;
+                this.emit();
+                this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein ya Send par click karein.`);
+                clearTimeout(this.hideTimer);
                 return;
               }
 
@@ -1989,9 +2086,10 @@ export class WebVoiceAssistantController {
             scheduleHide(ms) {
               clearTimeout(this.hideTimer);
               this.hideTimer = setTimeout(() => {
-                if (this.mode === 'IDLE' && !this.isIncomingMode) {
+                if (this.mode === 'IDLE' && !this.isIncomingMode && !this.draftPreview) {
                   this.isVisible = false;
                   this.conversationHistory = [];
+                  this.draftPreview = null;
                   this.emit();
                   this.refreshPassiveWake();
                 }

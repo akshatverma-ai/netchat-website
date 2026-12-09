@@ -1,11 +1,11 @@
 {
-  "versionName": "2.10.0",
-  "versionCode": 52,
+  "versionName": "2.11.0",
+  "versionCode": 53,
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-09",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23447969,
-  "sha256": "13453892F659FC4BD41E5F5C2629D641948272474D8285C6630FD2C1F27ABD85",
-  "releaseNotes": "• Official Release v2.10.0 (Build 52)\n• Smart Photos-to-PDF Studio: Convert 1+ gallery or camera photos into crisp compressed PDFs with page reordering, Clean Scan Filter, and custom naming\n• 24-Hour Auto-Delete Mode: Per-chat timed self-destruct (⏱ 24h) that clears expired chat messages automatically while keeping Permanent Vault PDFs & docs untouched\n• 1-Command AI Writer (✨ AI Write): Generate editable message drafts with voice or text before sending\n• Permanent Cloud Vault: Auto-archive all sent and received PDFs/documents with Search, Open, Forward, Share & manual delete\n• Dual-Chat Split View: Side-by-side 2-pane split mode on Web & Tablets plus quick Chat 1 | Chat 2 switcher/stack on phones",
+  "apkSizeBytes": 23447970,
+  "sha256": "13EBCB817C93440E36E2C0B1058C797800CDF462F9367915C8E70C4FB8383366",
+  "releaseNotes": "• Official Release v2.11.0 (Build 53)\n• Clear Media Send Options: Both 'Send as Photo(s)' (default) and 'Convert to PDF' prominently shown side-by-side whenever picking 1 or more photos\n• Smart Voice Application & Letter Assistant ('Hey Netchat'): Asks clarifying questions when needed, drafts structured formal applications/letters using your profile, and lets you review/edit before sending\n• Distraction-Free Chat Composer: Clean message input without AI clutter alongside 24h Auto-Delete, Permanent Cloud Vault, and Dual-Chat Split View",
   "isMandatory": false
 }

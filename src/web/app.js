@@ -33,7 +33,6 @@ import {
 } from './vaultService.js';
 import {
   openMediaSendStudioModal,
-  openAiWriterModal,
   renderVaultTabView,
 } from './productivityModals.js';
 import {
@@ -483,8 +482,6 @@ function renderWorkspaceSkeleton() {
 
             <textarea id="composerInput" class="nc-composer-input" rows="1" placeholder="Message..."></textarea>
 
-            <button type="button" id="aiWriteBtn" class="nc-ai-write-pill" title="AI Write Editable Draft">✨ AI Write</button>
-
             <button type="button" id="micBtn" class="nc-icon-btn" style="width:34px; height:34px; border:none; background:transparent;" title="Record Voice Note">
               <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
@@ -530,7 +527,6 @@ function renderWorkspaceSkeleton() {
               </svg>
             </button>
             <textarea id="composerInput2" class="nc-composer-input" rows="1" placeholder="Message 2nd chat..."></textarea>
-            <button type="button" id="aiWriteBtn2" class="nc-ai-write-pill" title="AI Write Editable Draft">✨ AI Write</button>
             <button type="button" id="sendMsgBtn2" class="nc-send-btn" title="Send">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -1912,39 +1908,6 @@ function bindWorkspaceEvents() {
       ? getConversationById(appState.secondaryChatId)
       : getActiveConversation();
     await handlePickedFilesForConv(dropped, targetConv);
-  });
-
-  document.getElementById('aiWriteBtn')?.addEventListener('click', () => {
-    const conv = getActiveConversation();
-    const ta = document.getElementById('composerInput');
-    if (conv && ta) {
-      openAiWriterModal({
-        targetInputEl: ta,
-        conv,
-        currentUser,
-        userDocProfile,
-        recentMessages: appState.messages || [],
-        openAppModal,
-        closeAppModal,
-        showToast,
-      });
-    }
-  });
-  document.getElementById('aiWriteBtn2')?.addEventListener('click', () => {
-    const conv = getConversationById(appState.secondaryChatId);
-    const ta = document.getElementById('composerInput2');
-    if (conv && ta) {
-      openAiWriterModal({
-        targetInputEl: ta,
-        conv,
-        currentUser,
-        userDocProfile,
-        recentMessages: store?.getMessages(conv.chatId) || [],
-        openAppModal,
-        closeAppModal,
-        showToast,
-      });
-    }
   });
 
   const toggle24hForConv = async (conv) => {
@@ -3562,10 +3525,24 @@ function renderVoiceAssistantPill(vState) {
         <button type="button" id="voiceJumpMemoryBtn" class="nc-voice-chip" style="background:var(--nc-grad-primary);color:#fff;border:none;flex-shrink:0;">Jump to Message</button>
       </div>
     ` : ''}
+    ${vState.draftPreview ? `
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+        <textarea id="voiceDraftPreviewInput" class="nc-input" rows="7" style="width:100%;font-family:inherit;font-size:12.5px;line-height:1.45;padding:10px;resize:vertical;">${escapeHtml(vState.draftPreview.draftText || '')}</textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" id="voiceDraftDiscardBtn" class="nc-btn-secondary" style="height:32px;padding:0 12px;font-size:12px;">Discard</button>
+          <button type="button" id="voiceDraftSendBtn" class="nc-btn-primary" style="height:32px;padding:0 14px;font-size:12px;">Send to ${escapeHtml(vState.draftPreview.contactName || 'Contact')}</button>
+        </div>
+      </div>
+    ` : ''}
     ${candidatesHtml}
   `;
 
   document.getElementById('voicePillCancelBtn')?.addEventListener('click', () => voiceController?.cancel());
+  document.getElementById('voiceDraftDiscardBtn')?.addEventListener('click', () => voiceController?.cancel());
+  document.getElementById('voiceDraftSendBtn')?.addEventListener('click', async () => {
+    const edited = document.getElementById('voiceDraftPreviewInput')?.value ?? vState.draftPreview?.draftText;
+    await voiceController?.confirmDraftSend(edited);
+  });
   document.getElementById('voiceJumpMemoryBtn')?.addEventListener('click', () => {
     const act = vState.memoryAction;
     if (!act?.chatId) return;
@@ -3902,6 +3879,10 @@ window.addEventListener('beforeunload', () => {
     voiceController = new WebVoiceAssistantController({
       getIdToken: () => currentUser?.getIdToken?.() || Promise.resolve(null),
       getSettings: () => getWebSettings(currentUser?.uid),
+      getSenderProfile: () => ({
+        displayName: userDocProfile?.displayName || currentUser?.displayName || '',
+        email: currentUser?.email || '',
+      }),
       getConversations: () => appState.conversations || [],
       getOpenChat: () => {
         const c = getActiveConversation();

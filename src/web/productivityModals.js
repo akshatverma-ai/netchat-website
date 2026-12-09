@@ -29,7 +29,7 @@ export async function openMediaSendStudioModal({
   const imageFiles = Array.from(files || []).filter((f) => f && String(f.type || '').startsWith('image/'));
   if (!imageFiles.length || !targetConv) return;
 
-  let mode = imageFiles.length > 1 ? 'pdf' : 'photos';
+  let mode = 'photos';
   let cleanScan = false;
   let customName = '';
   let pages = imageFiles.map((file, idx) => ({
@@ -89,7 +89,7 @@ export async function openMediaSendStudioModal({
       <input type="file" id="studioExtraFileInput" accept="image/*" multiple hidden>
 
       <div class="nc-studio-seg">
-        <button type="button" id="studioModePhotos" class="nc-studio-seg-btn ${!isPdf ? 'active' : ''}">Photos (As-Is)</button>
+        <button type="button" id="studioModePhotos" class="nc-studio-seg-btn ${!isPdf ? 'active' : ''}">Send as Photo(s)</button>
         <button type="button" id="studioModePdf" class="nc-studio-seg-btn ${isPdf ? 'active' : ''}">Convert to PDF</button>
       </div>
 
