@@ -121,7 +121,6 @@ export function normalizeVoiceText(str = '') {
 
 export function containsWakeWord(transcript = '') {
   const norm = normalizeVoiceText(transcript).toLowerCase();
-  if (WAKE_PREFIXES.some((p) => norm === p || norm.startsWith(`${p} `) || norm.includes(` ${p} `))) {
     if (WAKE_PREFIXES.some((p) => norm === p || norm.startsWith(`${p} `) || norm.includes(` ${p} `) || norm.endsWith(` ${p}`) || norm.includes(p))) {
       return true;
     }
