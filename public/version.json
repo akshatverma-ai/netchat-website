@@ -4,8 +4,8 @@
   "minSupportedVersionCode": 1,
   "releaseDate": "2026-12-09",
   "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23447967,
-  "sha256": "945DBB1EDAA1AD2C91028184054B067D809FD5F65E4F535D7BB6860C6EF57593",
-  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Clean Mobile Dual-Chat Split View: Replaced vertical stacking on phones with a sleek 1-tap contact pill switcher ([💬 Contact 1] [💬 Contact 2] [✕ Exit Split]) preserving scroll position & drafts\n• Keyboard & IME Fix: Full-height active chat with proper imePadding() keeps message list visible and Send button cleanly above the keyboard\n• Responsive Desktop & Tablet Split: Side-by-side 2-column split on screens >= 600dp and 100dvh + interactive-widget=resizes-content on Web",
+  "apkSizeBytes": 23447985,
+  "sha256": "59B8F1441E57198DC3DEDD0B1B87F2D74CEE06ACB97BF642B60E5A3FBDD418C0",
+  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Top & Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\n• Hey Netchat Application & PDF Letter Writer: Asks smart clarifying follow-up questions, formats formal letters with your profile, shows an editable preview card, and sends directly as Text OR clean A4 PDF (auto-saved to Vault)\n• Reliable Partial Speech Capture & Offline Letter Fallback: Never drops long spoken commands silently",
   "isMandatory": false
 }

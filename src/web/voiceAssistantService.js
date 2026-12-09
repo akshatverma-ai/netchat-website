@@ -734,6 +734,43 @@ export class WebVoiceAssistantController {
     this.scheduleHide(2200);
   }
 
+  async confirmDraftSendAsPdf(editedText = null) {
+    const dp = this.draftPreview;
+    if (!dp) return;
+    const textToSend = String(editedText != null ? editedText : dp.draftText || '').trim();
+    if (!textToSend) return;
+    let target = dp.target;
+    if (!target) {
+      const convs = this.cb.getConversations?.() || [];
+      target = this.resolveWebContactFromAi({ targetContactName: dp.contactName }, convs, this.cb.getOpenChat?.() || null);
+    }
+    if (!target) {
+      this.actionTitle = 'Select a Recipient';
+      this.actionSubtitle = 'Open target chat to send this PDF';
+      this.emit();
+      return;
+    }
+    this.draftPreview = null;
+    this.conversationHistory = [];
+    this.mode = 'EXECUTING';
+    this.actionTitle = 'Creating A4 PDF...';
+    this.actionSubtitle = `Formatting for ${target.name || dp.contactName}`;
+    this.emit();
+    try {
+      await this.cb.onSendPdfDraft?.(target, textToSend, dp.title || 'Formal Application', dp.pdfFileName || 'Application_Letter.pdf');
+      this.actionTitle = `PDF Sent to ${target.name || dp.contactName}`;
+      this.actionSubtitle = 'Saved to Permanent Vault';
+      this.emit();
+      this.speak(`${target.name || dp.contactName} ko application PDF bhej di hai aur Vault mein save kar di hai.`);
+    } catch {
+      this.actionTitle = 'PDF Send Failed';
+      this.actionSubtitle = 'Please try Send as Text or retry';
+      this.emit();
+    }
+    this.mode = 'IDLE';
+    this.scheduleHide(2600);
+  }
+
   pickCandidate(conv) {
     if (!this.pendingDisambigCmd || !conv) return;
     const cmd = this.pendingDisambigCmd;
@@ -1155,8 +1192,16 @@ export class WebVoiceAssistantController {
             this.cancel();
             return;
           }
-          if (/^(?:send|send\s+it|send\s+karo|send\s+kar\s+do|bhejo|bhej\s+do|haan\s+bhej\s+do|yes\s+send)$/i.test(lowDraft.trim())) {
-            await this.confirmDraftSend();
+          if (/\b(?:pdf|p\.?d\.?f\.?|पीडीएफ)\b/i.test(lowDraft) && /\b(?:send|bhej|bhejo|convert|bana)\b/i.test(lowDraft)) {
+            await this.confirmDraftSendAsPdf();
+            return;
+          }
+          if (/^(?:send|send\s+as\s+text|text\s+mein\s+bhej\s*do|send\s+it|send\s+karo|send\s+kar\s+do|bhejo|bhej\s+do|haan\s+bhej\s+do|yes\s+send)$/i.test(lowDraft.trim())) {
+            if (this.draftPreview.asPdf) {
+              await this.confirmDraftSendAsPdf();
+            } else {
+              await this.confirmDraftSend();
+            }
             return;
           }
         }
@@ -1666,13 +1711,15 @@ export class WebVoiceAssistantController {
                   contactName: recipientLabel,
                   draftText,
                   title: result.draftTitle || 'Application / Letter Preview',
+                  asPdf: Boolean(result.sendAsPdfRequested),
+                  pdfFileName: result.pdfFileName || 'Application_Letter.pdf',
                 };
                 this.mode = 'DRAFT_PREVIEW';
                 this.isVisible = true;
                 this.actionTitle = this.draftPreview.title;
-                this.actionSubtitle = `To: ${recipientLabel} • Edit or tap Send`;
+                this.actionSubtitle = `To: ${recipientLabel} • Review, edit & send as Text or PDF`;
                 this.emit();
-                this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein ya Send par click karein.`);
+                this.speak(result.spokenReply || `${recipientLabel} ke liye application draft taiyar hai. Check karke edit karein, Send as Text ya Send as PDF par click karein.`);
                 clearTimeout(this.hideTimer);
                 return;
               }

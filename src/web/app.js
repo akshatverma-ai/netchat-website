@@ -35,6 +35,7 @@ import {
   openMediaSendStudioModal,
   renderVaultTabView,
 } from './productivityModals.js';
+import { buildPdfFromText } from './pdfService.js';
 import {
   detectMediaType,
   compressImageIfNeeded,
@@ -393,11 +394,6 @@ function renderWorkspaceSkeleton() {
 
       <!-- Right Detail Pane (ChatDetailScreen.kt + Dual Split Pane) -->
       <main id="mainPaneEl" class="nc-main-pane">
-        <div id="splitPhoneBar" class="nc-split-phone-bar">
-          <button type="button" id="splitPhonePill1" class="nc-split-phone-pill active">💬 Chat 1</button>
-          <button type="button" id="splitPhonePill2" class="nc-split-phone-pill">💬 Chat 2</button>
-          <button type="button" id="splitPhoneExitBtn" class="nc-split-phone-exit">✕ Exit Split</button>
-        </div>
         <div id="primaryChatPane" class="nc-split-pane nc-pane-focused" style="flex:1;width:100%;">
         <div id="welcomePane" class="nc-welcome-pane">
           <div class="nc-auth-logo-ring" style="width:82px; height:82px; margin-bottom:16px;">${logoSvg(56)}</div>
@@ -1940,18 +1936,25 @@ function bindWorkspaceEvents() {
     appState.focusedPane = 1;
     renderActiveChatShell();
   });
-  document.getElementById('splitPhonePill1')?.addEventListener('click', () => {
-    appState.focusedPane = 1;
+  const mainPaneEl = document.getElementById('mainPaneEl');
+  const setKbdFocusState = (open, paneNum) => {
+    if (paneNum) appState.focusedPane = paneNum;
     updateSplitFocusClasses();
+    if (mainPaneEl) mainPaneEl.classList.toggle('nc-kbd-open', Boolean(open));
+  };
+  document.getElementById('composerInput')?.addEventListener('focus', () => setKbdFocusState(true, 1));
+  document.getElementById('composerInput2')?.addEventListener('focus', () => setKbdFocusState(true, 2));
+  document.getElementById('composerInput')?.addEventListener('blur', () => {
+    setTimeout(() => {
+      const ae = document.activeElement?.id;
+      if (ae !== 'composerInput' && ae !== 'composerInput2') setKbdFocusState(false, null);
+    }, 120);
   });
-  document.getElementById('splitPhonePill2')?.addEventListener('click', () => {
-    appState.focusedPane = 2;
-    updateSplitFocusClasses();
-  });
-  document.getElementById('splitPhoneExitBtn')?.addEventListener('click', () => {
-    appState.splitMode = false;
-    appState.focusedPane = 1;
-    renderActiveChatShell();
+  document.getElementById('composerInput2')?.addEventListener('blur', () => {
+    setTimeout(() => {
+      const ae = document.activeElement?.id;
+      if (ae !== 'composerInput' && ae !== 'composerInput2') setKbdFocusState(false, null);
+    }, 120);
   });
   document.getElementById('secondaryChatSelect')?.addEventListener('change', (e) => {
     const cid = e.target.value;
@@ -2599,22 +2602,16 @@ function renderChatList() {
 }
 
 function updateSplitFocusClasses() {
+  const mainEl = document.getElementById('mainPaneEl');
   const p1 = document.getElementById('primaryChatPane');
   const p2 = document.getElementById('secondaryChatPane');
-  const isSplit = Boolean(appState.splitMode && appState.activeChatId);
   const focusSecondary = appState.focusedPane === 2;
-  if (p1) {
-    p1.classList.toggle('nc-pane-focused', !focusSecondary);
-    p1.classList.toggle('nc-mobile-hidden-pane', isSplit && focusSecondary);
+  if (p1) p1.classList.toggle('nc-pane-focused', !focusSecondary);
+  if (p2) p2.classList.toggle('nc-pane-focused', focusSecondary);
+  if (mainEl) {
+    mainEl.classList.toggle('nc-split-focus-top', !focusSecondary);
+    mainEl.classList.toggle('nc-split-focus-bottom', focusSecondary);
   }
-  if (p2) {
-    p2.classList.toggle('nc-pane-focused', focusSecondary);
-    p2.classList.toggle('nc-mobile-hidden-pane', isSplit && !focusSecondary);
-  }
-  const pill1 = document.getElementById('splitPhonePill1');
-  const pill2 = document.getElementById('splitPhonePill2');
-  if (pill1) pill1.classList.toggle('active', !focusSecondary);
-  if (pill2) pill2.classList.toggle('active', focusSecondary);
 }
 
 function renderReplyBanner2() {
@@ -2653,17 +2650,6 @@ function renderSecondaryChatPane() {
   }
   const conv2 = getConversationById(appState.secondaryChatId) || getActiveConversation();
   if (!conv2) return;
-  const conv1 = getActiveConversation();
-  const pill1 = document.getElementById('splitPhonePill1');
-  const pill2 = document.getElementById('splitPhonePill2');
-  if (pill1 && conv1) {
-    const unread1 = conv1.unreadCount > 0 ? '<span class="nc-split-phone-dot"></span>' : '';
-    pill1.innerHTML = `💬 <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(conv1.name || 'Chat 1')}</span>${unread1}`;
-  }
-  if (pill2 && conv2) {
-    const unread2 = conv2.unreadCount > 0 ? '<span class="nc-split-phone-dot"></span>' : '';
-    pill2.innerHTML = `💬 <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(conv2.name || 'Chat 2')}</span>${unread2}`;
-  }
   const av2 = document.getElementById('peerHeaderAvatar2');
   if (av2) {
     av2.style.background = conv2.color || 'var(--nc-purple)';
@@ -3569,9 +3555,10 @@ function renderVoiceAssistantPill(vState) {
     ${vState.draftPreview ? `
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
         <textarea id="voiceDraftPreviewInput" class="nc-input" rows="7" style="width:100%;font-family:inherit;font-size:12.5px;line-height:1.45;padding:10px;resize:vertical;">${escapeHtml(vState.draftPreview.draftText || '')}</textarea>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
           <button type="button" id="voiceDraftDiscardBtn" class="nc-btn-secondary" style="height:32px;padding:0 12px;font-size:12px;">Discard</button>
-          <button type="button" id="voiceDraftSendBtn" class="nc-btn-primary" style="height:32px;padding:0 14px;font-size:12px;">Send to ${escapeHtml(vState.draftPreview.contactName || 'Contact')}</button>
+          <button type="button" id="voiceDraftSendTextBtn" class="${vState.draftPreview.asPdf ? 'nc-btn-secondary' : 'nc-btn-primary'}" style="height:32px;padding:0 13px;font-size:12px;">Send as Text</button>
+          <button type="button" id="voiceDraftSendPdfBtn" class="${vState.draftPreview.asPdf ? 'nc-btn-primary' : 'nc-btn-secondary'}" style="height:32px;padding:0 13px;font-size:12px;">Send as PDF</button>
         </div>
       </div>
     ` : ''}
@@ -3580,9 +3567,13 @@ function renderVoiceAssistantPill(vState) {
 
   document.getElementById('voicePillCancelBtn')?.addEventListener('click', () => voiceController?.cancel());
   document.getElementById('voiceDraftDiscardBtn')?.addEventListener('click', () => voiceController?.cancel());
-  document.getElementById('voiceDraftSendBtn')?.addEventListener('click', async () => {
+  document.getElementById('voiceDraftSendTextBtn')?.addEventListener('click', async () => {
     const edited = document.getElementById('voiceDraftPreviewInput')?.value ?? vState.draftPreview?.draftText;
     await voiceController?.confirmDraftSend(edited);
+  });
+  document.getElementById('voiceDraftSendPdfBtn')?.addEventListener('click', async () => {
+    const edited = document.getElementById('voiceDraftPreviewInput')?.value ?? vState.draftPreview?.draftText;
+    await voiceController?.confirmDraftSendAsPdf(edited);
   });
   document.getElementById('voiceJumpMemoryBtn')?.addEventListener('click', () => {
     const act = vState.memoryAction;
@@ -3983,6 +3974,11 @@ window.addEventListener('beforeunload', () => {
           recipientUid: conv.peerUid,
           text,
         });
+      },
+      onSendPdfDraft: async (conv, text, title, fileName) => {
+        const pdfFile = await buildPdfFromText({ title, bodyText: text, fileName });
+        await handleFileUpload(pdfFile, 'DOCUMENT', conv);
+        showToast(`📄 Sent ${pdfFile.name} & archived in Vault`);
       },
       onSendVoiceNote: async (conv, blob, durationSec) => {
         const wavFile = await convertAudioBlobToWav(blob);

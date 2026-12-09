@@ -188,3 +188,143 @@ export async function buildPdfFromImages(files, { cleanScan = false, fileName = 
   const finalName = sanitizePdfFilename(fileName);
   return new File([blob], finalName, { type: 'application/pdf' });
 }
+
+/**
+ * Renders formatted multi-line text (Applications / Letters, English or Devanagari Hindi) onto crisp A4 PDF pages.
+ */
+export async function buildPdfFromText({ title = 'Application / Letter', bodyText = '', fileName = '' } = {}) {
+  const cleanBody = String(bodyText || '').replace(/\r\n/g, '\n').trim();
+  if (!cleanBody) throw new Error('Application text is empty.');
+
+  const pageW = 1240;
+  const pageH = 1754;
+  const marginX = 96;
+  const maxTextWidth = pageW - marginX * 2;
+  const lineHeight = 42;
+
+  const measureCanvas = document.createElement('canvas');
+  measureCanvas.width = pageW;
+  measureCanvas.height = pageH;
+  const mctx = measureCanvas.getContext('2d');
+  mctx.font = '27px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+  const wrappedLines = [];
+  for (const para of cleanBody.split('\n')) {
+    const trimmed = para.trimEnd();
+    if (!trimmed) {
+      wrappedLines.push('');
+      continue;
+    }
+    let current = '';
+    for (const word of trimmed.split(/\s+/)) {
+      const cand = current ? `${current} ${word}` : word;
+      if (mctx.measureText(cand).width <= maxTextWidth) {
+        current = cand;
+      } else {
+        if (current) wrappedLines.push(current);
+        current = word;
+      }
+    }
+    if (current) wrappedLines.push(current);
+  }
+
+  const linesPerPage = 32;
+  const pageChunks = [];
+  for (let i = 0; i < wrappedLines.length; i += linesPerPage) {
+    pageChunks.push(wrappedLines.slice(i, i + linesPerPage));
+  }
+  if (!pageChunks.length) pageChunks.push(['']);
+
+  const enc = new TextEncoder();
+  const parts = [];
+  let offset = 0;
+  const pushBytes = (u8) => {
+    parts.push(u8);
+    offset += u8.length;
+  };
+  const pushStr = (s) => pushBytes(enc.encode(s));
+
+  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+  const offsets = [0];
+  const startObj = (objNum) => {
+    offsets[objNum] = offset;
+    pushStr(`${objNum} 0 obj\n`);
+  };
+
+  const renderedPages = [];
+  for (let p = 0; p < pageChunks.length; p++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = pageW;
+    canvas.height = pageH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, pageW, pageH);
+
+    let y = 110;
+    if (p === 0 && title) {
+      ctx.fillStyle = '#6D28D9';
+      ctx.font = 'bold 24px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(String(title).slice(0, 64), marginX, y);
+      y += 18;
+      ctx.strokeStyle = '#DDD6FE';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(marginX, y);
+      ctx.lineTo(pageW - marginX, y);
+      ctx.stroke();
+      y += 56;
+    }
+
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '27px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    for (const line of pageChunks[p]) {
+      if (line) ctx.fillText(line, marginX, y);
+      y += lineHeight;
+    }
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.88));
+    renderedPages.push({
+      jpegBytes: new Uint8Array(await blob.arrayBuffer()),
+      width: pageW,
+      height: pageH,
+    });
+  }
+
+  const pageCount = renderedPages.length;
+  const pageObjNums = renderedPages.map((_, i) => 3 + i * 3);
+  startObj(1);
+  pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  startObj(2);
+  pushStr(`<< /Type /Pages /Kids [${pageObjNums.map((n) => `${n} 0 R`).join(' ')}] /Count ${pageCount} >>\nendobj\n`);
+
+  for (let i = 0; i < pageCount; i++) {
+    const pg = renderedPages[i];
+    const pageNum = 3 + i * 3;
+    const contentNum = 4 + i * 3;
+    const imgNum = 5 + i * 3;
+    const streamStr = `q\n595.00 0 0 842.00 0.00 0.00 cm\n/Im0 Do\nQ\n`;
+    const streamBytes = enc.encode(streamStr);
+
+    startObj(pageNum);
+    pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${imgNum} 0 R >> >> /Contents ${contentNum} 0 R >>\nendobj\n`);
+    startObj(contentNum);
+    pushStr(`<< /Length ${streamBytes.length} >>\nstream\n`);
+    pushBytes(streamBytes);
+    pushStr('\nendstream\nendobj\n');
+    startObj(imgNum);
+    pushStr(`<< /Type /XObject /Subtype /Image /Width ${pg.width} /Height ${pg.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpegBytes.length} >>\nstream\n`);
+    pushBytes(pg.jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+  }
+
+  const totalObjs = 2 + pageCount * 3;
+  const xrefOffset = offset;
+  pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+  for (let n = 1; n <= totalObjs; n++) {
+    pushStr(`${String(offsets[n] || 0).padStart(10, '0')} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+  const subjectLine = cleanBody.split('\n').find((l) => /^subject\s*:/i.test(l.trim())) || title || 'Letter';
+  const autoName = `Application_${subjectLine.replace(/^subject\s*:\s*/i, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_').slice(0, 40) || 'Letter'}.pdf`;
+  return new File([new Blob(parts, { type: 'application/pdf' })], sanitizePdfFilename(fileName || autoName), { type: 'application/pdf' });
+}

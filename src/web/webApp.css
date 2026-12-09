@@ -2446,80 +2446,30 @@ html[data-nc-font="large"] .nc-msg-bubble { font-size: 16.5px; }
   box-shadow: 0 12px 32px rgba(139, 92, 246, 0.16);
 }
 
-.nc-split-phone-bar {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
-  flex-shrink: 0;
-}
-
-.nc-split-phone-pill {
-  flex: 1;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--nc-glass-border);
-  background: var(--nc-glass-white);
-  color: var(--nc-text);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nc-split-phone-pill.active {
-  background: var(--nc-grad-primary);
-  color: #FFFFFF;
-  border-color: transparent;
-  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.25);
-}
-
-.nc-split-phone-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nc-pink);
-  flex-shrink: 0;
-}
-
-.nc-split-phone-exit {
-  flex-shrink: 0;
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(239, 68, 68, 0.30);
-  background: rgba(239, 68, 68, 0.10);
-  color: var(--nc-error);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-/* Mobile phone screens: switch cleanly between Chat 1 & Chat 2 full-height with sticky bottom composer */
+/* Portrait phones: top-and-bottom 50/50 split with smart 65%/35% focus expansion when keyboard is open */
 @media (max-width: 640px) {
   .nc-main-pane.nc-split-active {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding: 6px;
   }
-  .nc-main-pane.nc-split-active .nc-split-phone-bar {
-    display: flex;
-  }
   .nc-main-pane.nc-split-active .nc-split-pane {
-    flex: 1;
+    flex: 1 1 0;
     min-height: 0;
-    height: 100%;
+    transition: flex-grow 0.18s ease;
   }
-  .nc-main-pane.nc-split-active .nc-split-pane.nc-mobile-hidden-pane {
-    display: none !important;
+  .nc-main-pane.nc-split-active.nc-kbd-open.nc-split-focus-top #primaryChatPane {
+    flex: 65 1 0;
+  }
+  .nc-main-pane.nc-split-active.nc-kbd-open.nc-split-focus-top #secondaryChatPane {
+    flex: 35 1 0;
+  }
+  .nc-main-pane.nc-split-active.nc-kbd-open.nc-split-focus-bottom #primaryChatPane {
+    flex: 35 1 0;
+  }
+  .nc-main-pane.nc-split-active.nc-kbd-open.nc-split-focus-bottom #secondaryChatPane {
+    flex: 65 1 0;
   }
 }
 
