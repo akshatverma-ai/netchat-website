@@ -1,11 +1,11 @@
 {
-  "versionName": "2.12.0",
-  "versionCode": 54,
-  "minSupportedVersionCode": 1,
-  "releaseDate": "2026-12-09",
-  "apkUrl": "https://netchatx.vercel.app/Netchat.apk",
-  "apkSizeBytes": 23447984,
-  "sha256": "7A4C898535731D64F9EADBFCF63A59BCEC886D7B358044C04B48D5B45B2D3105",
-  "releaseNotes": "• Official Release v2.12.0 (Build 54)\n• Top & Bottom Dual-Chat Split with Smart Keyboard Focus: Direct 50/50 2-pane split with zero extra top bar, automatically expanding the focused pane to 65%/35% right above the keyboard\n• Multi-Turn Hey Netchat Application Writer: Saves structured clarification context across turns, asks only missing role/dates in natural Hinglish, generates complete zero-placeholder formal letters with real IST dates, and sends as Text OR A4 PDF (saved to Vault)\n• Reliable Partial Speech Capture & Offline Letter Fallback",
-  "isMandatory": false
+    "isMandatory":  false,
+    "minSupportedVersionCode":  1,
+    "apkUrl":  "https://netchatx.vercel.app/Netchat.apk",
+    "releaseNotes":  "• Official Release v2.13.0 (Build 55)\n• Instant One-Shot Far-Field Hey Netchat Wake Word: Triggers immediately on partial speech frames across top 5 candidates without waiting for silence\n• Expanded Indian-Accent \u0026 Devanagari Phonetic Recognition: Accurately catches soft speech variants (next chat, net set, net check, netjet, net sheet, nit chat, net catch, net tech, netcat, match chat, mad chat, let chat, at chat, नेट चैट, नेट चेक, नेट सेट) with 0.68 fuzzy threshold\n• Zero Dead-Zone Mic Tuning: 160-220ms fast mic restart delays and 2000ms/1500ms silence windows for natural speaking pace",
+    "versionCode":  55,
+    "releaseDate":  "2026-12-22",
+    "sha256":  "D4BFC523E079A346290439B2A456A985E9C6FF1AA4232E7326E232292C9BCB21",
+    "versionName":  "2.13.0",
+    "apkSizeBytes":  23447984
 }
