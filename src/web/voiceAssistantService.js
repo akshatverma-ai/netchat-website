@@ -600,6 +600,8 @@ export class WebVoiceAssistantController {
     this.wakeRestartTimer = null;
     this.hideTimer = null;
     this.followUpTimer = null;
+    this.followUpDeadlineMs = 0;
+    this.followUpRestartTimer = null;
     this.recStopFn = null;
     this.isIncomingMode = false;
     this.isActiveCallMode = false;
@@ -621,6 +623,7 @@ export class WebVoiceAssistantController {
       candidates: this.pendingCandidates,
       memoryAction: this.memoryAction,
       draftPreview: this.draftPreview,
+      isFollowUpListening: this.isFollowUpListening,
     });
   }
 
@@ -696,6 +699,10 @@ export class WebVoiceAssistantController {
   cancel() {
     clearTimeout(this.hideTimer);
     clearTimeout(this.wakeRestartTimer);
+    clearTimeout(this.followUpTimer);
+    clearTimeout(this.followUpRestartTimer);
+    this.isFollowUpListening = false;
+    this.followUpDeadlineMs = 0;
     if (this.recStopFn) {
       try { this.recStopFn(false); } catch { }
       this.recStopFn = null;
@@ -929,6 +936,9 @@ export class WebVoiceAssistantController {
           }
         } else if (targetMode !== 'WAKE' && targetMode !== 'ACTIVE_CALL' && text) {
           this.transcript = text;
+          if (this.isFollowUpListening && this.followUpDeadlineMs > 0) {
+            this.followUpDeadlineMs = Math.max(this.followUpDeadlineMs, Date.now() + 15000);
+          }
           this.emit();
         }
         return;
@@ -953,9 +963,22 @@ export class WebVoiceAssistantController {
               if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
             }, 2200);
           } else if (targetMode === 'COMMAND' || targetMode === 'DISAMBIG' || targetMode === 'AWAITING_BODY') {
+            const errType = String(err?.error || '');
+            const fatalMic = errType === 'not-allowed' || errType === 'service-not-allowed' || errType === 'audio-capture';
+            if (this.isFollowUpListening && !fatalMic && Date.now() < this.followUpDeadlineMs) {
+              clearTimeout(this.followUpRestartTimer);
+              this.followUpRestartTimer = setTimeout(() => {
+                if (this.isFollowUpListening && Date.now() < this.followUpDeadlineMs && !this.recognition) {
+                  this.startRecognition('COMMAND');
+                }
+              }, 200);
+              return;
+            }
             const wasFollowUp = this.isFollowUpListening;
             this.isFollowUpListening = false;
+            this.followUpDeadlineMs = 0;
             clearTimeout(this.followUpTimer);
+            clearTimeout(this.followUpRestartTimer);
             this.pendingMsgTarget = null;
             this.pendingReplyFollowUp = false;
             this.mode = 'IDLE';
@@ -986,6 +1009,13 @@ export class WebVoiceAssistantController {
           setTimeout(() => {
             if (this.isActiveCallMode) this.startRecognition('ACTIVE_CALL');
           }, 800);
+        } else if (targetMode === 'COMMAND' && this.isFollowUpListening && Date.now() < this.followUpDeadlineMs) {
+          clearTimeout(this.followUpRestartTimer);
+          this.followUpRestartTimer = setTimeout(() => {
+            if (this.isFollowUpListening && Date.now() < this.followUpDeadlineMs && !this.recognition) {
+              this.startRecognition('COMMAND');
+            }
+          }, 180);
         }
       }
     };
@@ -1186,6 +1216,13 @@ export class WebVoiceAssistantController {
     }
     const primaryTranscript = candidates.find(Boolean) || bestRaw;
     this.transcript = primaryTranscript;
+
+    // 0. Allow natural voice dismissal anytime during follow-up / active overlay
+    const dismissNorm = String(primaryTranscript || '').toLowerCase().replace(/[.,!?।]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/^(?:band\s+karo|band\s+kar|cancel|close|thanks|thank\s+you|shukriya|dhanyavaad|bas|bye|bye\s+netchat|stop\s+listening|exit)$/i.test(dismissNorm)) {
+      this.cancel();
+      return;
+    }
 
     // 1. Ultra-urgent 1-4 word live call control ONLY (pick-up, reject, cut, speaker, mute)
     for (const c of candidates) {
@@ -1721,7 +1758,7 @@ export class WebVoiceAssistantController {
       this.actionTitle = 'Clarifying Details...';
       this.actionSubtitle = question;
       this.emit();
-      this.speak(question, () => this.startFollowUpWindow(10000));
+      this.speak(question, () => this.startFollowUpWindow(15000));
       return;
     }
 
@@ -1763,38 +1800,50 @@ export class WebVoiceAssistantController {
       this.actionTitle = 'Hey Netchat';
       this.actionSubtitle = answer;
       this.emit();
-      this.speak(answer, () => this.startFollowUpWindow(6000));
+      this.speak(answer, () => this.startFollowUpWindow(15000));
       return;
     }
 
     this.executeParsedWebCommand(rawTranscript, parseBilingualVoiceCommand(rawTranscript), convs);
   }
 
-  startFollowUpWindow(ms = 6000) {
+  startFollowUpWindow(ms = 15000) {
     if (!this.SpeechRecognitionCtor || this.isActiveCallMode || this.isIncomingMode) {
       this.mode = 'IDLE';
       this.scheduleHide(1800);
       return;
     }
     this.isFollowUpListening = true;
+    this.followUpDeadlineMs = Date.now() + ms;
     this.mode = 'COMMAND';
     this.isVisible = true;
-    this.actionTitle = 'Listening for follow-up...';
-    this.actionSubtitle = 'Ask anything else or give a command (6s)';
+    this.actionTitle = 'Listening... • Keep Talking';
+    this.actionSubtitle = 'Speak naturally — stays open while you talk (tap Close when done)';
     this.emit();
     this.startRecognition('COMMAND');
 
-    clearTimeout(this.followUpTimer);
-    this.followUpTimer = setTimeout(() => {
-      if (this.isFollowUpListening && this.mode === 'COMMAND') {
-        this.isFollowUpListening = false;
-        this.stopRecognition();
-        this.mode = 'IDLE';
-        this.isVisible = false;
-        this.emit();
-        this.refreshPassiveWake();
-      }
-    }, ms);
+    const scheduleCheck = () => {
+      clearTimeout(this.followUpTimer);
+      const remaining = Math.max(250, this.followUpDeadlineMs - Date.now());
+      this.followUpTimer = setTimeout(() => {
+        if (!this.isFollowUpListening) return;
+        if (Date.now() < this.followUpDeadlineMs) {
+          scheduleCheck();
+          return;
+        }
+        if (this.mode === 'COMMAND') {
+          this.isFollowUpListening = false;
+          this.followUpDeadlineMs = 0;
+          clearTimeout(this.followUpRestartTimer);
+          this.stopRecognition();
+          this.mode = 'IDLE';
+          this.isVisible = false;
+          this.emit();
+          this.refreshPassiveWake();
+        }
+      }, remaining);
+    };
+    scheduleCheck();
   }
 
   scoreParsedWebCommand(cmd, convs) {

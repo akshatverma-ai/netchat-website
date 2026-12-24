@@ -1,11 +1,11 @@
 {
-    "isMandatory":  false,
-    "minSupportedVersionCode":  1,
-    "apkUrl":  "https://netchatx.vercel.app/Netchat.apk",
-    "releaseNotes":  "• Official Release v2.14.0 (Build 56)\n• Fast WebRTC Video Calling (\u003c1-2s Connect): Added Worker /v1/rtc/ice-servers dynamic STUN+TURN endpoint, 5-min ICE cache, iceCandidatePoolSize=4, MAXBUNDLE + RTCP-mux, and blackhole relay filtering\n• Zero Black-Screen Video Rendering: Instant local camera/SurfaceViewRenderer attachment before signaling, hardware-layer PiP fix, runtime CAMERA/MIC permission guard, FLAG_KEEP_SCREEN_ON, and guaranteed \u003cvideo\u003e.play() on Web\n• 720p @ 30fps Adaptive Bitrate \u0026 Auto ICE Restart: Scales smoothly on Jio/Airtel mobile data and auto-recovers via restartIce() on transient network drops",
-    "versionCode":  56,
-    "releaseDate":  "2026-12-24",
-    "sha256":  "867488E4DA50ED124DCF6F8C30E65EDE158C4688AFC4A186FD5EE17DCCAD13C6",
-    "versionName":  "2.14.0",
-    "apkSizeBytes":  23464348
+  "versionName": "2.15.0",
+  "versionCode": 57,
+  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=57",
+  "releaseNotes": "Netchat v2.15.0 (Build 57):\n• Fixed Video Messaging: Videos now upload properly with real first-frame thumbnails, play cleanly on both Android & Web, and never show blank bubbles.\n• Fixed Hey Netchat Multi-Turn Voice AI: Extended silence timers and added a 15-second keep-alive listening loop with a 'Listening... Keep Talking' indicator and Close button so conversations never close mid-sentence.",
+  "forceUpdate": false,
+  "minSupportedVersionCode": 1,
+  "apkSizeBytes": 23464377,
+  "sha256": "0313E7F33ACC04D4451F41E71B3F1F1C44FBBF7A8AC3C295C6BDB573C4A769CF",
+  "releaseDate": "2026-12-24"
 }

@@ -3213,39 +3213,32 @@ function hydrateMediaNode(container, msg) {
       const extStr = (msg.fileName || '').split('.').pop()?.toUpperCase();
       const metaLabel = [sizeStr, extStr && extStr.length <= 5 ? extStr : 'MP4'].filter(Boolean).join(' • ');
       const durLabel = msg.audioDurationSeconds > 0 ? formatDuration(msg.audioDurationSeconds) : 'Video';
+      const posterHint = msg.thumbnailUrl ? resolvedMediaUrls.get(`${msg.id}_thumb`) || '' : '';
       container.innerHTML = `
-        <div class="nc-video-thumb-card" title="Play Video">
-          <img class="nc-video-poster" src="" alt="" style="display:none;">
-          <div class="nc-video-play-pill">
-            <svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <div class="nc-video-bubble-wrap" style="position:relative;border-radius:14px;overflow:hidden;background:#0F172A;min-width:220px;">
+          <video class="nc-chat-video-player" controls playsInline preload="metadata" ${posterHint ? `poster="${escapeHtml(posterHint)}"` : ''} src="${escapeHtml(url)}" style="width:100%;max-height:260px;display:block;border-radius:14px;background:#0F172A;"></video>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:rgba(15,23,42,0.82);color:#fff;font-size:11px;">
+            <span>${escapeHtml(durLabel)}${metaLabel ? ` • ${escapeHtml(metaLabel)}` : ''}</span>
+            <button type="button" class="nc-video-expand-btn" style="background:transparent;border:none;color:#C4B5FD;font-size:11px;font-weight:700;cursor:pointer;">Fullscreen ↗</button>
           </div>
-          <span class="nc-video-badge left">${escapeHtml(durLabel)}</span>
-          ${metaLabel ? `<span class="nc-video-badge right">${escapeHtml(metaLabel)}</span>` : ''}
         </div>
       `;
-      const posterImg = container.querySelector('.nc-video-poster');
-      if (msg.thumbnailUrl && posterImg) {
+      const videoEl = container.querySelector('.nc-chat-video-player');
+      if (msg.thumbnailUrl && videoEl && !posterHint) {
         const thumbCacheKey = `${msg.id}_thumb`;
-        const cachedThumb = resolvedMediaUrls.get(thumbCacheKey);
-        const applyThumb = (tUrl) => {
-          if (!tUrl) return;
-          posterImg.src = tUrl;
-          posterImg.onload = () => { posterImg.style.display = 'block'; };
-        };
-        if (cachedThumb) {
-          applyThumb(cachedThumb);
-        } else {
-          resolveMediaDownloadUrl(msg.thumbnailUrl)
-            .then((tUrl) => {
-              if (tUrl) {
-                resolvedMediaUrls.set(thumbCacheKey, tUrl);
-                applyThumb(tUrl);
-              }
-            })
-            .catch(() => { });
-        }
+        resolveMediaDownloadUrl(msg.thumbnailUrl)
+          .then((tUrl) => {
+            if (tUrl) {
+              resolvedMediaUrls.set(thumbCacheKey, tUrl);
+              videoEl.setAttribute('poster', tUrl);
+            }
+          })
+          .catch(() => { });
       }
-      container.querySelector('.nc-video-thumb-card')?.addEventListener('click', () => openVideoLightbox(url, msg));
+      container.querySelector('.nc-video-expand-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openVideoLightbox(url, msg);
+      });
     } else if (msg.type === 'VOICE') {
       container.innerHTML = `<div class="nc-voice-box"><audio src="${escapeHtml(url)}" controls preload="metadata"></audio></div>`;
     } else if (msg.type === 'DOCUMENT') {
@@ -3517,8 +3510,9 @@ function renderVoiceAssistantPill(vState) {
     return;
   }
 
-  const eqHtml = ['COMMAND', 'DISAMBIG', 'AWAITING_BODY', 'VOICE_NOTE', 'INCOMING_CALL'].includes(vState.mode)
-    ? '<div class="nc-voice-eq"><span></span><span></span><span></span><span></span><span></span></div>'
+  const isActivelyListening = ['COMMAND', 'DISAMBIG', 'AWAITING_BODY', 'VOICE_NOTE', 'INCOMING_CALL'].includes(vState.mode);
+  const eqHtml = isActivelyListening
+    ? '<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(139,92,246,0.14);color:var(--nc-purple);white-space:nowrap;">Listening... Keep Talking</span><div class="nc-voice-eq"><span></span><span></span><span></span><span></span><span></span></div>'
     : '';
   const candidatesHtml = Array.isArray(vState.candidates) && vState.candidates.length
     ? `<div class="nc-voice-candidates">
@@ -3541,7 +3535,7 @@ function renderVoiceAssistantPill(vState) {
         ${vState.actionSubtitle ? `<div style="font-size:12px;font-weight:600;color:var(--nc-purple);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(vState.actionSubtitle)}</div>` : ''}
       </div>
       ${eqHtml}
-      <button type="button" id="voicePillCancelBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-error);">Cancel</button>
+      <button type="button" id="voicePillCancelBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-error);">✕ Close</button>
     </div>
     ${vState.transcript ? `<div class="nc-voice-transcript">"${escapeHtml(vState.transcript)}"</div>` : ''}
     ${vState.memoryAction?.chatId ? `
@@ -3719,10 +3713,10 @@ function renderCallOverlay(callState) {
       remoteVidEl.style.display = 'block';
     }
     if (remoteVidEl.style.display === 'block' && remoteVidEl.srcObject && remoteVidEl.paused) {
-      remoteVidEl.play?.().catch(() => {});
+      remoteVidEl.play?.().catch(() => { });
     }
     if (localVidEl.style.display === 'block' && localVidEl.srcObject && localVidEl.paused) {
-      localVidEl.play?.().catch(() => {});
+      localVidEl.play?.().catch(() => { });
     }
 
     const activePipEl = swapSelf ? (showRemoteVideo ? remoteVidEl : null) : (showLocalVideo ? localVidEl : null);

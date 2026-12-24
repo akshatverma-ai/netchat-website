@@ -267,7 +267,7 @@ export async function sendMediaMessage({
     onProgress,
   });
 
-  if (!uploaded?.mediaUrl || !uploaded.mediaUrl.startsWith('http')) {
+  if (!uploaded?.mediaUrl || !/^https?:\/\//i.test(uploaded.mediaUrl) || /^(content|file|blob):/i.test(uploaded.mediaUrl)) {
     throw new Error('Media upload did not return a valid HTTPS URL.');
   }
 

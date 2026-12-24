@@ -189,40 +189,56 @@ export async function extractVideoMetadataAndThumbnail(file) {
       try { URL.revokeObjectURL(objUrl); } catch {}
       resolve(result);
     };
-    const timer = setTimeout(() => finish({ durationSeconds: 0, thumbnailFile: null }), 5000);
-    video.preload = 'metadata';
+    const captureFrame = (dur) => {
+      try {
+        const canvas = document.createElement('canvas');
+        const vw = video.videoWidth || 480;
+        const vh = video.videoHeight || 270;
+        const scale = Math.min(1, 640 / Math.max(vw, vh));
+        canvas.width = Math.max(1, Math.round(vw * scale));
+        canvas.height = Math.max(1, Math.round(vh * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return finish({ durationSeconds: dur, thumbnailFile: null });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            const thumbFile = blob
+              ? new File([blob], 'thumb.jpg', { type: 'image/jpeg' })
+              : null;
+            finish({ durationSeconds: dur, thumbnailFile: thumbFile });
+          },
+          'image/jpeg',
+          0.8
+        );
+      } catch {
+        finish({ durationSeconds: dur, thumbnailFile: null });
+      }
+    };
+    const timer = setTimeout(() => {
+      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        captureFrame(dur);
+      } else {
+        finish({ durationSeconds: dur, thumbnailFile: null });
+      }
+    }, 5000);
+    video.preload = 'auto';
     video.muted = true;
     video.playsInline = true;
-    video.onloadedmetadata = () => {
+    video.onloadeddata = () => {
       const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
-      const seekTarget = video.duration && video.duration > 0.5 ? Math.min(1.0, video.duration / 3) : 0;
-      video.currentTime = seekTarget;
-      video.onseeked = () => {
+      const seekTarget = video.duration && video.duration > 0.2 ? Math.min(0.6, video.duration / 4) : 0.05;
+      if (Math.abs((video.currentTime || 0) - seekTarget) < 0.01) {
         clearTimeout(timer);
-        try {
-          const canvas = document.createElement('canvas');
-          const vw = video.videoWidth || 480;
-          const vh = video.videoHeight || 270;
-          const scale = Math.min(1, 640 / Math.max(vw, vh));
-          canvas.width = Math.max(1, Math.round(vw * scale));
-          canvas.height = Math.max(1, Math.round(vh * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return finish({ durationSeconds: dur, thumbnailFile: null });
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob(
-            (blob) => {
-              const thumbFile = blob
-                ? new File([blob], 'thumb.jpg', { type: 'image/jpeg' })
-                : null;
-              finish({ durationSeconds: dur, thumbnailFile: thumbFile });
-            },
-            'image/jpeg',
-            0.78
-          );
-        } catch {
-          finish({ durationSeconds: dur, thumbnailFile: null });
-        }
-      };
+        captureFrame(dur);
+      } else {
+        video.currentTime = seekTarget;
+      }
+    };
+    video.onseeked = () => {
+      clearTimeout(timer);
+      const dur = Number.isFinite(video.duration) ? Math.round(video.duration) : 0;
+      captureFrame(dur);
     };
     video.onerror = () => {
       clearTimeout(timer);
