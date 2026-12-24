@@ -34,19 +34,94 @@ const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-async function fetchIceServers() {
+const ICE_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedIceResult = null;
+let cachedIceFetchedAt = 0;
+
+function sanitizeIceServersList(list = []) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || !item.urls) continue;
+    const rawUrls = Array.isArray(item.urls) ? item.urls : [item.urls];
+    const cleanUrls = rawUrls
+      .map((u) => String(u || '').trim())
+      .filter((u) => u && !u.toLowerCase().includes('openrelay.metered.ca'));
+    if (cleanUrls.length === 0) continue;
+    const key = `${cleanUrls.join(',')}|${item.username || ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const entry = { urls: cleanUrls.length === 1 ? cleanUrls[0] : cleanUrls };
+    if (item.username) entry.username = item.username;
+    if (item.credential) entry.credential = item.credential;
+    out.push(entry);
+  }
+  return out.length > 0 ? out : DEFAULT_ICE_SERVERS;
+}
+
+async function fetchWithShortTimeout(url, options = {}, timeoutMs = 1800) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchIceServers(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedIceResult && now - cachedIceFetchedAt < ICE_CACHE_TTL_MS) {
+    return cachedIceResult;
+  }
+
+  const combined = [...DEFAULT_ICE_SERVERS];
+  try {
+    const token = await auth.currentUser?.getIdToken?.();
+    if (token) {
+      const endpoints = [
+        'https://netchat-media-api.netchat-media-api.workers.dev/v1/rtc/ice-servers',
+        '/api/netchat-media/v1/rtc/ice-servers',
+      ];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetchWithShortTimeout(
+            ep,
+            { method: 'GET', headers: { Authorization: `Bearer ${token}` } },
+            1800
+          );
+          if (res?.ok) {
+            const payload = await res.json();
+            if (Array.isArray(payload?.iceServers) && payload.iceServers.length > 0) {
+              combined.push(...payload.iceServers);
+              break;
+            }
+          }
+        } catch {
+          // Try proxy fallback
+        }
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
   try {
     const snap = await getDoc(doc(db, 'app_config', 'webrtc'));
     if (snap.exists()) {
       const custom = snap.data()?.iceServers;
       if (Array.isArray(custom) && custom.length > 0) {
-        return [...DEFAULT_ICE_SERVERS, ...custom];
+        combined.push(...custom);
       }
     }
   } catch {
-    // Fallback to public STUN servers
+    // Ignore Firestore config read failure
   }
-  return DEFAULT_ICE_SERVERS;
+
+  const sanitized = sanitizeIceServersList(combined);
+  cachedIceResult = sanitized;
+  cachedIceFetchedAt = Date.now();
+  return sanitized;
 }
 
 class WebTonePlayer {
@@ -151,6 +226,9 @@ export class WebRtcCallController {
     this.remoteIceListener = null;
     this.durationTimer = null;
     this.ringTimeout = null;
+    this.iceRestartTimer = null;
+    this.iceFailureGraceTimer = null;
+    this.iceRestartAttempts = 0;
     this.tonePlayer = new WebTonePlayer();
 
     // Live Call Captioning & Real-Time Translation
@@ -163,16 +241,34 @@ export class WebRtcCallController {
     this.lastTranslatedSource = '';
   }
 
+  bindVideoElement(el, stream, isLocal) {
+    if (!el) return;
+    el.autoplay = true;
+    el.playsInline = true;
+    el.setAttribute?.('playsinline', 'true');
+    el.setAttribute?.('autoplay', 'true');
+    if (isLocal) {
+      el.muted = true;
+      el.setAttribute?.('muted', 'true');
+    }
+    if (stream && el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream) {
+      el.play?.().catch(() => {});
+    }
+  }
+
   attachMediaElements({ localVideoEl, remoteVideoEl, remoteAudioEl }) {
     this.localVideoEl = localVideoEl || null;
     this.remoteVideoEl = remoteVideoEl || null;
     this.remoteAudioEl = remoteAudioEl || null;
 
     if (this.localVideoEl && this.localStream) {
-      this.localVideoEl.srcObject = this.localStream;
+      this.bindVideoElement(this.localVideoEl, this.localStream, true);
     }
     if (this.remoteVideoEl && this.remoteStream) {
-      this.remoteVideoEl.srcObject = this.remoteStream;
+      this.bindVideoElement(this.remoteVideoEl, this.remoteStream, false);
     }
     if (this.remoteAudioEl && this.remoteStream) {
       this.remoteAudioEl.srcObject = this.remoteStream;
@@ -387,42 +483,62 @@ export class WebRtcCallController {
     this.queuedIceCandidates = [];
     this.seenCandidates.clear();
 
-    try {
-      this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: isVideo ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } : false,
-      });
-    } catch (err) {
-      if (isVideo) {
-        // Fallback to audio-only capture if laptop lacks webcam or camera permission denied
-        this.isVideoOff = true;
-        this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: false,
+    const mediaPromise = (async () => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: isVideo
+            ? {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30, max: 30 },
+                facingMode: 'user',
+              }
+            : false,
         });
-      } else {
-        throw err;
+      } catch (err) {
+        if (!isVideo) throw err;
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+          });
+        } catch {
+          // Fallback to audio-only capture if laptop lacks webcam or camera permission denied
+          this.isVideoOff = true;
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false,
+          });
+        }
       }
-    }
+    })();
 
+    const [cameraStream, iceServers] = await Promise.all([mediaPromise, fetchIceServers()]);
+    this.rawCameraStream = cameraStream;
     this.localStream = new MediaStream(this.rawCameraStream.getTracks());
 
     if (this.localVideoEl && this.localStream) {
-      this.localVideoEl.srcObject = this.localStream;
+      this.bindVideoElement(this.localVideoEl, this.localStream, true);
     }
 
-    const iceServers = await fetchIceServers();
-    this.pc = new RTCPeerConnection({ iceServers });
+    this.pc = new RTCPeerConnection({
+      iceServers,
+      iceCandidatePoolSize: 4,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     this.remoteStream = new MediaStream();
 
     // Add local tracks BEFORE createOffer / createAnswer
     this.localStream.getTracks().forEach((track) => {
       this.pc.addTrack(track, this.localStream);
     });
+    this.applyAdaptiveBitrateProfile();
 
     this.pc.onicecandidate = (event) => {
       if (!event.candidate || !this.session?.callId) return;
@@ -444,11 +560,22 @@ export class WebRtcCallController {
           }
         });
       } else if (event.track) {
-        this.remoteStream.addTrack(event.track);
+        if (!this.remoteStream.getTracks().some((existing) => existing.id === event.track.id)) {
+          this.remoteStream.addTrack(event.track);
+        }
+      }
+
+      if (event.track) {
+        event.track.onunmute = () => {
+          if (this.remoteVideoEl) {
+            this.bindVideoElement(this.remoteVideoEl, this.remoteStream, false);
+          }
+          this.emit();
+        };
       }
 
       if (this.remoteVideoEl) {
-        this.remoteVideoEl.srcObject = this.remoteStream;
+        this.bindVideoElement(this.remoteVideoEl, this.remoteStream, false);
       }
       if (this.remoteAudioEl) {
         this.remoteAudioEl.srcObject = this.remoteStream;
@@ -461,8 +588,41 @@ export class WebRtcCallController {
       const state = this.pc?.connectionState;
       console.info('[NetchatCall] PeerConnection state:', state);
       if (state === 'connected') {
+        clearTimeout(this.iceRestartTimer);
+        clearTimeout(this.iceFailureGraceTimer);
+        this.iceRestartAttempts = 0;
         this.onConnected();
-      } else if (state === 'failed' || state === 'closed') {
+      } else if (state === 'disconnected') {
+        clearTimeout(this.iceRestartTimer);
+        this.iceRestartTimer = setTimeout(() => {
+          if (this.pc?.connectionState === 'disconnected' && this.iceRestartAttempts < 2) {
+            this.iceRestartAttempts += 1;
+            console.warn('[NetchatCall] Attempting ICE restart after disconnect...');
+            try {
+              this.pc.restartIce?.();
+            } catch {}
+          }
+        }, 2500);
+      } else if (state === 'failed') {
+        clearTimeout(this.iceRestartTimer);
+        if (this.iceRestartAttempts < 2 && this.pc?.restartIce) {
+          this.iceRestartAttempts += 1;
+          console.warn('[NetchatCall] PeerConnection failed; attempting ICE restart retry', this.iceRestartAttempts);
+          try {
+            this.pc.restartIce();
+          } catch {}
+          clearTimeout(this.iceFailureGraceTimer);
+          this.iceFailureGraceTimer = setTimeout(() => {
+            if (this.pc?.connectionState === 'failed' && this.state === 'CONNECTED') {
+              this.endCall();
+            }
+          }, 5000);
+        } else if (this.state === 'CONNECTED') {
+          this.endCall();
+        }
+      } else if (state === 'closed') {
+        clearTimeout(this.iceRestartTimer);
+        clearTimeout(this.iceFailureGraceTimer);
         if (this.state === 'CONNECTED') {
           this.endCall();
         }
@@ -476,7 +636,7 @@ export class WebRtcCallController {
     if (this.state !== 'CONNECTED') {
       this.state = 'CONNECTED';
       this.startDurationTimer();
-      this.applyLowDataBitrateIfEnabled();
+      this.applyAdaptiveBitrateProfile();
       if (this.session?.callId) {
         updateDoc(doc(db, 'calls', this.session.callId), {
           status: 'active',
@@ -487,10 +647,10 @@ export class WebRtcCallController {
     }
   }
 
-  applyLowDataBitrateIfEnabled() {
+  applyAdaptiveBitrateProfile() {
     if (!this.pc) return;
     const settings = getWebSettings(this.uid);
-    if (!settings.lowDataCalls) return;
+    const lowData = Boolean(settings.lowDataCalls);
     try {
       for (const sender of this.pc.getSenders()) {
         if (!sender.track) continue;
@@ -498,15 +658,26 @@ export class WebRtcCallController {
         if (!params.encodings || params.encodings.length === 0) {
           params.encodings = [{}];
         }
-        const cap = sender.track.kind === 'video' ? 250_000 : 24_000;
-        params.encodings.forEach((enc) => {
-          enc.maxBitrate = cap;
-        });
+        if (sender.track.kind === 'video') {
+          params.degradationPreference = 'balanced';
+          params.encodings.forEach((enc) => {
+            enc.maxBitrate = lowData ? 250_000 : 1_800_000;
+            enc.maxFramerate = lowData ? 20 : 30;
+          });
+        } else {
+          params.encodings.forEach((enc) => {
+            enc.maxBitrate = lowData ? 24_000 : 48_000;
+          });
+        }
         sender.setParameters(params).catch(() => {});
       }
     } catch {
       // Ignore unsupported bitrate control in older browsers
     }
+  }
+
+  applyLowDataBitrateIfEnabled() {
+    this.applyAdaptiveBitrateProfile();
   }
 
   listenToCallDoc(callId) {
@@ -752,7 +923,7 @@ export class WebRtcCallController {
     const audioTracks = this.rawCameraStream?.getAudioTracks() || [];
     this.localStream = new MediaStream([...audioTracks, newVideoTrack]);
     if (this.localVideoEl) {
-      this.localVideoEl.srcObject = this.localStream;
+      this.bindVideoElement(this.localVideoEl, this.localStream, true);
     }
     if (this.pc) {
       const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
@@ -936,6 +1107,11 @@ export class WebRtcCallController {
 
   cleanup(notice = null) {
     this.cancelRingingTimeout();
+    clearTimeout(this.iceRestartTimer);
+    clearTimeout(this.iceFailureGraceTimer);
+    this.iceRestartTimer = null;
+    this.iceFailureGraceTimer = null;
+    this.iceRestartAttempts = 0;
     this.stopLiveCaptions();
     this.captionsEnabled = false;
     this.captionTranslateMode = 'off';

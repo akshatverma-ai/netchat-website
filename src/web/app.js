@@ -214,7 +214,7 @@ function saveUserCalls() {
   if (!currentUser) return;
   try {
     localStorage.setItem(`nc_calls_${currentUser.uid}`, JSON.stringify(appState.callLogs.slice(0, 50)));
-  } catch {}
+  } catch { }
 }
 
 function saveUserGroupsAndStatuses() {
@@ -222,7 +222,7 @@ function saveUserGroupsAndStatuses() {
   try {
     localStorage.setItem(`nc_groups_${currentUser.uid}`, JSON.stringify(appState.groups));
     localStorage.setItem(`nc_statuses_${currentUser.uid}`, JSON.stringify(appState.statusUpdates));
-  } catch {}
+  } catch { }
 }
 
 /* Exact NetchatLogoView 4-petal circles (GlassComponents.kt & Color.kt) */
@@ -766,21 +766,21 @@ function openAutoPilotBriefingModal() {
     ? `<p style="font-size:13px;color:var(--nc-text-dim);margin:8px 0 14px;">${ap.enabled ? `AI Twin is active (${escapeHtml(ap.status)}). Personalized per-contact summaries will appear here.` : 'No handled messages in AI Twin briefing yet.'}</p>`
     : `<div style="display:flex;flex-direction:column;gap:10px;max-height:380px;overflow-y:auto;margin:10px 0 14px;">
         ${logs.slice(0, 15).map((entry, idx) => {
-          const isVip = Boolean(entry.isVipAlert);
-          const prio = isVip ? 'VIP ALERT' : (entry.priority || 'MEDIUM').toUpperCase();
-          const prioBg = isVip || prio === 'URGENT' || prio === 'HIGH' ? 'rgba(220,38,38,0.14)' : prio === 'MEDIUM' ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.14)';
-          const prioFg = isVip || prio === 'URGENT' || prio === 'HIGH' ? '#DC2626' : prio === 'MEDIUM' ? '#D97706' : '#059669';
-          const resp = String(entry.respectUsed || 'NEUTRAL').toUpperCase();
-          const toneLabel = resp === 'RESPECTFUL' ? 'Respectful (aap/ji)' : resp === 'CASUAL' ? 'Casual (bhai/tu)' : 'Warm Hinglish';
-          const vipNote = isVip
-            ? `<div style="font-size:11px;font-weight:700;color:#B91C1C;margin-top:4px;">⚠️ ${entry.vipReason === 'MEDIA_REQUEST' ? 'Photo / file request blocked — Take Over to send manually' : 'Payment / sensitive request — Take Over personally'}</div>`
-            : '';
-          const sugHtml = Array.isArray(entry.suggestedReplies) && entry.suggestedReplies.length
-            ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+      const isVip = Boolean(entry.isVipAlert);
+      const prio = isVip ? 'VIP ALERT' : (entry.priority || 'MEDIUM').toUpperCase();
+      const prioBg = isVip || prio === 'URGENT' || prio === 'HIGH' ? 'rgba(220,38,38,0.14)' : prio === 'MEDIUM' ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.14)';
+      const prioFg = isVip || prio === 'URGENT' || prio === 'HIGH' ? '#DC2626' : prio === 'MEDIUM' ? '#D97706' : '#059669';
+      const resp = String(entry.respectUsed || 'NEUTRAL').toUpperCase();
+      const toneLabel = resp === 'RESPECTFUL' ? 'Respectful (aap/ji)' : resp === 'CASUAL' ? 'Casual (bhai/tu)' : 'Warm Hinglish';
+      const vipNote = isVip
+        ? `<div style="font-size:11px;font-weight:700;color:#B91C1C;margin-top:4px;">⚠️ ${entry.vipReason === 'MEDIA_REQUEST' ? 'Photo / file request blocked — Take Over to send manually' : 'Payment / sensitive request — Take Over personally'}</div>`
+        : '';
+      const sugHtml = Array.isArray(entry.suggestedReplies) && entry.suggestedReplies.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
                 ${entry.suggestedReplies.slice(0, 2).map((chip) => `<button type="button" class="nc-voice-chip ap-quick-chip" data-ap-idx="${idx}" data-ap-reply="${escapeHtml(chip)}" style="font-size:11px;padding:3px 9px;">Send: ${escapeHtml(chip)}</button>`).join('')}
               </div>`
-            : '';
-          return `
+        : '';
+      return `
             <div style="padding:10px 12px;border-radius:14px;background:${isVip ? 'rgba(254,242,242,0.95)' : 'rgba(248,250,252,0.95)'};border:1px solid ${isVip ? 'rgba(252,165,165,0.9)' : 'rgba(226,232,240,0.9)'};">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <strong style="font-size:13.5px;color:var(--nc-text);">${escapeHtml(entry.senderName || 'Friend')}</strong>
@@ -800,7 +800,7 @@ function openAutoPilotBriefingModal() {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>`;
 
   openAppModal(`
@@ -821,7 +821,7 @@ function openAutoPilotBriefingModal() {
       onUserSentManualMessage(entry.chatId);
       const conv = appState.conversations.find((c) => c.chatId === entry.chatId);
       if (conv) {
-        await sendTextMessage({ chatId: conv.chatId, recipientUid: conv.peerUid, text: replyText }).catch(() => {});
+        await sendTextMessage({ chatId: conv.chatId, recipientUid: conv.peerUid, text: replyText }).catch(() => { });
       }
       markAutoPilotBriefingSeen(uid);
       closeAppModal();
@@ -977,8 +977,8 @@ function renderCallsTabScreen(host) {
         ${appState.callsFilter === 'all' ? '<button type="button" id="emptyStartCallBtn" class="nc-btn-primary">Start Mesh Call</button>' : ''}
       </div>`
       : `<div class="nc-scroll-body">${shownLogs
-          .map(
-            (call) => `
+        .map(
+          (call) => `
           <div class="nc-glass-card" style="padding:12px 14px; display:flex; align-items:center; gap:12px;">
             <div class="nc-avatar" style="width:44px; height:44px; font-size:15px; background:var(--nc-purple);">${escapeHtml((call.peerName?.[0] || 'C').toUpperCase())}</div>
             <div style="flex:1; min-width:0;">
@@ -991,8 +991,8 @@ function renderCallsTabScreen(host) {
               </svg>
             </button>
           </div>`
-          )
-          .join('')}</div>`;
+        )
+        .join('')}</div>`;
 
   host.innerHTML = `
     <div class="nc-screen-stack">
@@ -1159,8 +1159,8 @@ function renderGroupsTabScreen(host) {
           <button type="button" id="emptyBroadcastBtn" class="nc-btn-primary">Broadcast Status</button>
         </div>`
         : appState.statusUpdates
-            .map(
-              (s) => `
+          .map(
+            (s) => `
             <div class="nc-glass-card" style="padding:12px 14px; display:flex; align-items:center; gap:12px;">
               <div class="nc-avatar" style="width:44px; height:44px; font-size:15px; background:var(--nc-purple);">${escapeHtml((s.author?.[0] || 'U').toUpperCase())}</div>
               <div style="flex:1; min-width:0;">
@@ -1169,8 +1169,8 @@ function renderGroupsTabScreen(host) {
                 <div style="font-size:10.5px; color:var(--nc-text-muted);">${formatTime(s.at)} • Mesh Broadcast</div>
               </div>
             </div>`
-            )
-            .join('');
+          )
+          .join('');
 
     bodyHtml = `
       <div class="nc-scroll-body">
@@ -1456,8 +1456,8 @@ function openStartCallModal() {
       ? '<p style="font-size:13px; color:var(--nc-text-dim);">No contacts available yet. Start a chat by Gmail first.</p>'
       : `<div style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto; margin-bottom:14px;">
           ${appState.conversations
-            .map(
-              (c) => `
+        .map(
+          (c) => `
             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:16px; background:var(--nc-glass-white); border:1px solid var(--nc-glass-border);">
               <div style="min-width:0;">
                 <div style="font-weight:700; font-size:14px; color:var(--nc-text);">${escapeHtml(c.name)}</div>
@@ -1468,8 +1468,8 @@ function openStartCallModal() {
                 <button type="button" class="nc-icon-btn" data-modal-call="${escapeHtml(c.peerUid)}" data-modal-vid="1" title="Video Call">📹</button>
               </div>
             </div>`
-            )
-            .join('')}
+        )
+        .join('')}
         </div>`;
 
   openAppModal(`
@@ -1507,9 +1507,9 @@ function openCreateGroupModal() {
     const chipsHtml = selectedUids.size
       ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
           ${Array.from(selectedUids).map((uid) => {
-            const c = allConvs.find((x) => x.peerUid === uid);
-            return `<span class="nc-voice-chip" data-rm-uid="${escapeHtml(uid)}" style="cursor:pointer;">${escapeHtml(c?.name || 'Member')} ✕</span>`;
-          }).join('')}
+        const c = allConvs.find((x) => x.peerUid === uid);
+        return `<span class="nc-voice-chip" data-rm-uid="${escapeHtml(uid)}" style="cursor:pointer;">${escapeHtml(c?.name || 'Member')} ✕</span>`;
+      }).join('')}
         </div>`
       : '';
     openAppModal(`
@@ -1519,8 +1519,8 @@ function openCreateGroupModal() {
       ${chipsHtml}
       <div style="max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
         ${filtered.length === 0
-          ? '<div style="font-size:12.5px;color:var(--nc-text-dim);padding:8px 0;">No saved contacts match.</div>'
-          : filtered.map((c) => `
+        ? '<div style="font-size:12.5px;color:var(--nc-text-dim);padding:8px 0;">No saved contacts match.</div>'
+        : filtered.map((c) => `
             <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);cursor:pointer;">
               <input type="checkbox" class="grp-pick-cb" value="${escapeHtml(c.peerUid)}" ${selectedUids.has(c.peerUid) ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--nc-purple);">
               <div style="flex:1;min-width:0;">
@@ -2171,7 +2171,7 @@ function attachCallPipInteractions() {
       originTop = parseFloat(vidEl.style.top || '16');
       moved = false;
       vidEl.style.transition = 'none';
-      try { vidEl.setPointerCapture(pointerId); } catch {}
+      try { vidEl.setPointerCapture(pointerId); } catch { }
     });
 
     vidEl.addEventListener('pointermove', (e) => {
@@ -2196,7 +2196,7 @@ function attachCallPipInteractions() {
     const finishDrag = (e) => {
       if (pointerId !== e.pointerId) return;
       vidEl.style.transition = '';
-      try { vidEl.releasePointerCapture(pointerId); } catch {}
+      try { vidEl.releasePointerCapture(pointerId); } catch { }
       pointerId = null;
       if (!vidEl.classList.contains('nc-video-pip') || !stage) return;
 
@@ -2239,7 +2239,7 @@ function attachCallPipInteractions() {
       miniTop = parseFloat(overlay.style.top || `${window.innerHeight - overlay.offsetHeight - 20}`);
       miniMoved = false;
       overlay.style.transition = 'none';
-      try { overlay.setPointerCapture(miniPid); } catch {}
+      try { overlay.setPointerCapture(miniPid); } catch { }
     });
 
     overlay.addEventListener('pointermove', (e) => {
@@ -2257,7 +2257,7 @@ function attachCallPipInteractions() {
     const endMiniDrag = (e) => {
       if (miniPid !== e.pointerId) return;
       overlay.style.transition = '';
-      try { overlay.releasePointerCapture(miniPid); } catch {}
+      try { overlay.releasePointerCapture(miniPid); } catch { }
       miniPid = null;
       if (!callUiState.isMinimized) return;
 
@@ -2415,7 +2415,7 @@ async function initiateWebRtcCall(isVideo) {
   const conv = getActiveConversation();
   if (!conv || !callController) return;
   if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission().catch(() => {});
+    Notification.requestPermission().catch(() => { });
   }
   try {
     await callController.startOutgoingCall({
@@ -2821,7 +2821,7 @@ function openPhotoLightbox(url, msg) {
   }
   const shareBtn = document.getElementById('imgModalShareBtn');
   if (shareBtn) {
-    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'image/jpeg' }).catch(() => {});
+    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'image/jpeg' }).catch(() => { });
   }
   modal.style.display = 'flex';
 }
@@ -2832,7 +2832,7 @@ function openVideoLightbox(url, msg) {
   const meta = document.getElementById('vidModalMeta');
   if (!modal || !player) return;
   player.src = url;
-  player.play().catch(() => {});
+  player.play().catch(() => { });
   const sz = msg?.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
   if (meta) meta.textContent = `${msg?.fileName || 'Video'}${sz}`;
   const fname = msg?.fileName || `netchat_video_${msg?.id || Date.now()}.mp4`;
@@ -2853,7 +2853,7 @@ function openVideoLightbox(url, msg) {
   }
   const shareBtn = document.getElementById('vidModalShareBtn');
   if (shareBtn) {
-    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'video/mp4' }).catch(() => {});
+    shareBtn.onclick = () => shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg?.mimeType || 'video/mp4' }).catch(() => { });
   }
   modal.style.display = 'flex';
 }
@@ -3139,8 +3139,8 @@ function openForwardModal(msg) {
     <p style="font-size:12.5px;color:var(--nc-text-dim);margin-bottom:10px;">Select one or more chats to forward instantly.</p>
     <div id="fwdContactList" style="max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
       ${convs
-        .map(
-          (c) => `
+      .map(
+        (c) => `
         <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--nc-glass-white);cursor:pointer;">
           <input type="checkbox" class="fwd-cb" value="${escapeHtml(c.chatId)}" style="width:17px;height:17px;accent-color:var(--nc-purple);">
           <div style="flex:1;min-width:0;">
@@ -3148,8 +3148,8 @@ function openForwardModal(msg) {
             <div style="font-size:11.5px;color:var(--nc-text-dim);">${escapeHtml(c.email || '')}</div>
           </div>
         </label>`
-        )
-        .join('')}
+      )
+      .join('')}
     </div>
     <div style="display:flex;justify-content:flex-end;gap:10px;">
       <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
@@ -3242,7 +3242,7 @@ function hydrateMediaNode(container, msg) {
                 applyThumb(tUrl);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       }
       container.querySelector('.nc-video-thumb-card')?.addEventListener('click', () => openVideoLightbox(url, msg));
@@ -3383,11 +3383,10 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
       : '';
 
     const incomingAvatarHtml = !isOut
-      ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.isGroup ? getSenderColor(msg.senderId) : (conv.color || 'var(--nc-purple)'))};">${
-          effAvatarUrl
-            ? `<img src="${escapeHtml(effAvatarUrl)}" alt="${escapeHtml(effSenderName)}">`
-            : escapeHtml((effSenderName?.[0] || 'U').toUpperCase())
-        }</div>`
+      ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.isGroup ? getSenderColor(msg.senderId) : (conv.color || 'var(--nc-purple)'))};">${effAvatarUrl
+        ? `<img src="${escapeHtml(effAvatarUrl)}" alt="${escapeHtml(effSenderName)}">`
+        : escapeHtml((effSenderName?.[0] || 'U').toUpperCase())
+      }</div>`
       : '';
 
     const showTextLine = msg.deletedForEveryone || msg.type === 'TEXT' || !msg.mediaUrl;
@@ -3412,16 +3411,15 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
           </div>
         </div>
       </div>
-      ${
-        !msg.deletedForEveryone
-          ? `<div class="nc-msg-actions">
+      ${!msg.deletedForEveryone
+        ? `<div class="nc-msg-actions">
                <button type="button" class="nc-msg-action-btn" data-act="reply">Reply</button>
                <button type="button" class="nc-msg-action-btn" data-act="forward">Forward</button>
                <button type="button" class="nc-msg-action-btn" data-act="share">Share</button>
                ${isOut && msg.type === 'TEXT' ? '<button type="button" class="nc-msg-action-btn" data-act="edit">Edit</button>' : ''}
                ${isOut ? '<button type="button" class="nc-msg-action-btn" data-act="delete">Delete</button>' : ''}
              </div>`
-          : ''
+        : ''
       }
     `;
 
@@ -3525,8 +3523,8 @@ function renderVoiceAssistantPill(vState) {
   const candidatesHtml = Array.isArray(vState.candidates) && vState.candidates.length
     ? `<div class="nc-voice-candidates">
         ${vState.candidates
-          .map((c, idx) => `<button type="button" class="nc-voice-chip" data-voice-pick="${idx}">${escapeHtml(c.name || c.email || 'Contact')}</button>`)
-          .join('')}
+      .map((c, idx) => `<button type="button" class="nc-voice-chip" data-voice-pick="${idx}">${escapeHtml(c.name || c.email || 'Contact')}</button>`)
+      .join('')}
        </div>`
     : '';
 
@@ -3657,7 +3655,7 @@ function renderCallOverlay(callState) {
     callUiState.isSelfExpanded = false;
     callUiState.showFilters = false;
     if (document.pictureInPictureElement) {
-      document.exitPictureInPicture().catch(() => {});
+      document.exitPictureInPicture().catch(() => { });
     }
     return;
   }
@@ -3673,10 +3671,10 @@ function renderCallOverlay(callState) {
     callState.state === 'OUTGOING_RINGING'
       ? 'Ringing...'
       : callState.state === 'CONNECTING'
-      ? 'Connecting...'
-      : callState.state === 'CONNECTED'
-      ? formatDuration(callState.durationSec)
-      : 'Initializing...';
+        ? 'Connecting...'
+        : callState.state === 'CONNECTED'
+          ? formatDuration(callState.durationSec)
+          : 'Initializing...';
   document.getElementById('activeCallStatusLabel').textContent = statusText;
 
   const miniNameEl = document.getElementById('callMiniName');
@@ -3719,6 +3717,12 @@ function renderCallOverlay(callState) {
     localVidEl.style.display = (!callUiState.isMinimized || swapSelf) && showLocalVideo ? 'block' : 'none';
     if (callUiState.isMinimized && showRemoteVideo && !swapSelf) {
       remoteVidEl.style.display = 'block';
+    }
+    if (remoteVidEl.style.display === 'block' && remoteVidEl.srcObject && remoteVidEl.paused) {
+      remoteVidEl.play?.().catch(() => {});
+    }
+    if (localVidEl.style.display === 'block' && localVidEl.srcObject && localVidEl.paused) {
+      localVidEl.play?.().catch(() => {});
     }
 
     const activePipEl = swapSelf ? (showRemoteVideo ? remoteVidEl : null) : (showLocalVideo ? localVidEl : null);
@@ -4007,7 +4011,7 @@ window.addEventListener('beforeunload', () => {
       onReplyLatest: (bodyText) => {
         const target = [...(appState.conversations || [])].sort((a, b) => (b.lastMessageTimestamp || 0) - (a.lastMessageTimestamp || 0))[0];
         if (!target) return 'No recent contact found';
-        sendTextMessage({ chatId: target.chatId, recipientUid: target.peerUid, text: bodyText }).catch(() => {});
+        sendTextMessage({ chatId: target.chatId, recipientUid: target.peerUid, text: bodyText }).catch(() => { });
         return `Replying to ${target.name || 'Contact'}`;
       },
       onNavigate: (dest, conv) => {
@@ -4218,7 +4222,7 @@ window.addEventListener('beforeunload', () => {
                     break;
                   }
                 }
-              } catch {}
+              } catch { }
             }
           }
 
@@ -4229,7 +4233,7 @@ window.addEventListener('beforeunload', () => {
               : `${senderName} ne paise / OTP maange hain — Approve ya Reply karein`;
             showToast(`⚠️ VIP Alert: ${vipMsg}`);
             if ('Notification' in window && Notification.permission === 'granted') {
-              try { new Notification(`⚠️ AI Twin VIP Alert • ${senderName}`, { body: vipMsg }); } catch {}
+              try { new Notification(`⚠️ AI Twin VIP Alert • ${senderName}`, { body: vipMsg }); } catch { }
             }
           }
 
@@ -4276,7 +4280,7 @@ window.addEventListener('beforeunload', () => {
           createdAt: docMsg.createdAt || Date.now(),
           isOutgoing: docMsg.senderId === currentUser.uid,
           sourceType: String(docMsg.mimeType || '').includes('pdf') ? 'PDF_DOC' : 'CHAT_DOC',
-        }).catch(() => {});
+        }).catch(() => { });
       }
     );
     store.start();
