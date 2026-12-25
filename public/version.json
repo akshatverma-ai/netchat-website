@@ -1,11 +1,13 @@
 {
-  "versionName": "2.15.0",
-  "versionCode": 57,
-  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=57",
-  "releaseNotes": "Netchat v2.15.0 (Build 57):\n• Fixed Video Messaging: Videos now upload properly with real first-frame thumbnails, play cleanly on both Android & Web, and never show blank bubbles.\n• Fixed Hey Netchat Multi-Turn Voice AI: Extended silence timers and added a 15-second keep-alive listening loop with a 'Listening... Keep Talking' indicator and Close button so conversations never close mid-sentence.",
+  "versionName": "2.16.0",
+  "versionCode": 58,
+  "apkUrl": "https://netchatx.vercel.app/Netchat.apk?v=58",
+  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=58",
+  "releaseNotes": "Netchat v2.16.0 (Build 58):\n• Fixed In-App OTA Updates: Manifest now supplies apkUrl alongside downloadUrl with exact APK SHA-256 and byte size matching the signed Build 58 release.\n• Hardened PackageInstaller & Unknown Sources Flow: Supports ContextWrapper unwrapping, persistent unknown-sources resume across process restarts, FileProvider cache-root fallback, and ACTION_INSTALL_PACKAGE fallback.",
+  "isMandatory": false,
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
-  "apkSizeBytes": 23464377,
-  "sha256": "0313E7F33ACC04D4451F41E71B3F1F1C44FBBF7A8AC3C295C6BDB573C4A769CF",
-  "releaseDate": "2026-12-24"
+  "apkSizeBytes": 23464353,
+  "sha256": "8C57B7A4042A40851C91274889D4C66CFFA889574F1A779731194B1CEC5EEDA4",
+  "releaseDate": "2026-12-25"
 }

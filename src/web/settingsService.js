@@ -346,7 +346,7 @@ export async function checkLiveLatestRelease() {
     currentVersionCode: CURRENT_APP_VERSION_CODE,
     remoteVersionName: data.versionName || '',
     remoteVersionCode: Number(data.versionCode || 0),
-    apkUrl: data.apkUrl || 'https://netchatx.vercel.app/Netchat.apk',
+    apkUrl: data.apkUrl || data.downloadUrl || 'https://netchatx.vercel.app/Netchat.apk',
     releaseNotes: data.releaseNotes || '',
     hasNewerApk: Number(data.versionCode || 0) > CURRENT_APP_VERSION_CODE,
   };
