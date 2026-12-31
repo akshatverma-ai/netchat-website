@@ -18,6 +18,7 @@ import {
   sendMediaMessage,
   editTextMessage,
   deleteMessageForEveryone,
+  bulkDeleteMessagesForEveryone,
   forwardChatMessage,
   setTypingStatus,
   listenPeerTyping,
@@ -45,7 +46,7 @@ import {
   shareMediaOrMessage,
   formatFileSize,
 } from './mediaService.js';
-import { WebRtcCallController, VIDEO_CALL_FILTERS } from './webrtcCallService.js';
+import { WebRtcCallController, VIDEO_CALL_FILTERS, prewarmIceServers } from './webrtcCallService.js';
 import { WebVoiceAssistantController } from './voiceAssistantService.js';
 import {
   getWebSettings,
@@ -136,6 +137,8 @@ let appState = {
   secondaryChatId: null,
   focusedPane: 1,
   secondaryReplyTo: null,
+  selectedMessageIds: new Set(),
+  optimisticUploads: [],
   call: { state: 'IDLE', session: null, isMuted: false, isVideoOff: false, durationSec: 0, hasRemoteVideo: false },
 };
 
@@ -442,6 +445,7 @@ function renderWorkspaceSkeleton() {
           </header>
 
           <div id="aiTwinBanner" style="display:none; padding:6px 14px; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--nc-glass-border); background:rgba(139,92,246,0.10);"></div>
+          <div id="chatSelectionBar" class="nc-selection-bar" style="display:none;"></div>
 
           <div id="messagesArea" class="nc-messages-area"></div>
 
@@ -565,7 +569,7 @@ function renderWorkspaceSkeleton() {
         <div class="nc-lightbox-toolbar">
           <span id="imgModalMeta" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Photo</span>
           <div style="display:flex; gap:8px;">
-            <button type="button" id="imgModalDownloadBtn" class="nc-lightbox-btn">Download</button>
+            <button type="button" id="imgModalDownloadBtn" class="nc-lightbox-btn">Save</button>
             <button type="button" id="imgModalForwardBtn" class="nc-lightbox-btn">Forward</button>
             <button type="button" id="imgModalShareBtn" class="nc-lightbox-btn">Share</button>
             <button type="button" id="closeImgModalBtn" class="nc-lightbox-btn">✕</button>
@@ -581,7 +585,7 @@ function renderWorkspaceSkeleton() {
         <div class="nc-lightbox-toolbar">
           <span id="vidModalMeta" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Video</span>
           <div style="display:flex; gap:8px;">
-            <button type="button" id="vidModalDownloadBtn" class="nc-lightbox-btn">Download</button>
+            <button type="button" id="vidModalDownloadBtn" class="nc-lightbox-btn">Save</button>
             <button type="button" id="vidModalForwardBtn" class="nc-lightbox-btn">Forward</button>
             <button type="button" id="vidModalShareBtn" class="nc-lightbox-btn">Share</button>
             <button type="button" id="closeVidModalBtn" class="nc-lightbox-btn">✕</button>
@@ -2296,6 +2300,27 @@ async function handleFileUpload(rawFile, forcedType = null, overrideConv = null)
     fileToUpload = await compressImageIfNeeded(rawFile);
   }
 
+  const tempId = `opt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const localBlobUrl = (mediaType === 'IMAGE' || mediaType === 'VIDEO') ? URL.createObjectURL(fileToUpload) : '';
+  const optimisticItem = {
+    id: tempId,
+    chatId: conv.chatId,
+    senderId: currentUser?.uid,
+    type: mediaType,
+    text: mediaType === 'IMAGE' ? '📷 Photo' : mediaType === 'VIDEO' ? '🎥 Video' : `📎 ${fileToUpload.name}`,
+    fileName: fileToUpload.name,
+    fileSizeBytes: fileToUpload.size,
+    createdAt: Date.now(),
+    localPreviewUrl: localBlobUrl,
+    uploadPct: 5,
+    isOptimistic: true,
+    deletedForEveryone: false,
+  };
+  if (localBlobUrl) {
+    appState.optimisticUploads.push(optimisticItem);
+    renderMessages();
+  }
+
   if (uploadBar) uploadBar.style.display = 'flex';
   if (uploadLabel) uploadLabel.textContent = `Uploading ${fileToUpload.name}...`;
   if (uploadPct) uploadPct.textContent = '0%';
@@ -2311,6 +2336,9 @@ async function handleFileUpload(rawFile, forcedType = null, overrideConv = null)
       senderName: myName,
       onProgress: (pct) => {
         if (uploadPct) uploadPct.textContent = `${pct}%`;
+        optimisticItem.uploadPct = pct;
+        const pctNode = document.querySelector(`[data-opt-pct="${tempId}"]`);
+        if (pctNode) pctNode.textContent = `${pct}%`;
       },
     });
     appState.replyTo = null;
@@ -2318,6 +2346,9 @@ async function handleFileUpload(rawFile, forcedType = null, overrideConv = null)
   } catch (err) {
     showToast(err?.message || 'Media upload failed');
   } finally {
+    appState.optimisticUploads = appState.optimisticUploads.filter((x) => x.id !== tempId);
+    if (localBlobUrl) setTimeout(() => { try { URL.revokeObjectURL(localBlobUrl); } catch {} }, 1500);
+    renderMessages();
     if (uploadBar) uploadBar.style.display = 'none';
   }
 }
@@ -2498,6 +2529,9 @@ function renderGroupMentionBar(conv, inputEl) {
 }
 
 function openChatInUi(chatId) {
+  if (appState.activeChatId !== chatId) {
+    appState.selectedMessageIds.clear();
+  }
   store?.ensureMessagesListener?.(chatId);
   store?.setActiveChat(chatId);
   document.getElementById('ncAppShell')?.classList.add('chat-open');
@@ -2797,6 +2831,67 @@ function getMessageStatusForUi(msg, peerUid, isGroup = false) {
   if ((msg.readBy || []).includes(peerUid)) return 'READ';
   if ((msg.deliveredTo || []).includes(peerUid)) return 'DELIVERED';
   return 'SENT';
+}
+
+function openAlbumLightbox(items, startIdx = 0) {
+  if (!Array.isArray(items) || !items.length) return;
+  let curIdx = Math.max(0, Math.min(items.length - 1, startIdx));
+  const showItem = async (idx) => {
+    curIdx = Math.max(0, Math.min(items.length - 1, idx));
+    const msg = items[curIdx];
+    const url = msg.isOptimistic
+      ? msg.localPreviewUrl
+      : (resolvedMediaUrls.get(msg.id) || await resolveMediaDownloadUrl(msg.mediaUrl).catch(() => null));
+    if (!url) {
+      showToast('Unable to load media');
+      return;
+    }
+    if (!msg.isOptimistic) resolvedMediaUrls.set(msg.id, url);
+    const sz = msg.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
+    const isVid = msg.type === 'VIDEO';
+    const defExt = isVid ? 'mp4' : 'jpg';
+    const fname = msg.fileName || `netchat_${isVid ? 'video' : 'photo'}_${msg.id}.${defExt}`;
+    const counterLabel = items.length > 1 ? ` (${curIdx + 1}/${items.length})` : '';
+
+    openAppModal(`
+      <div style="display:flex;flex-direction:column;gap:10px;width:min(88vw,860px);max-width:100%;">
+        <div class="nc-lightbox-toolbar" style="margin-bottom:0;">
+          <span style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((msg.fileName || (isVid ? 'Video' : 'Photo')) + counterLabel + sz)}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${items.length > 1 ? `<button type="button" id="albPrevBtn" class="nc-lightbox-btn" ${curIdx === 0 ? 'disabled style="opacity:0.4;"' : ''}>◀ Prev</button>` : ''}
+            ${items.length > 1 ? `<button type="button" id="albNextBtn" class="nc-lightbox-btn" ${curIdx === items.length - 1 ? 'disabled style="opacity:0.4;"' : ''}>Next ▶</button>` : ''}
+            <button type="button" id="albSaveBtn" class="nc-lightbox-btn">Save</button>
+            <button type="button" id="albFwdBtn" class="nc-lightbox-btn">Forward</button>
+            <button type="button" id="albShareBtn" class="nc-lightbox-btn">Share</button>
+            <button type="button" id="closeAppModalBtn" class="nc-lightbox-btn">✕</button>
+          </div>
+        </div>
+        <div style="background:#000;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:76vh;">
+          ${isVid
+            ? `<video src="${escapeHtml(url)}" controls playsinline autoplay style="width:100%;max-height:75vh;background:#000;"></video>`
+            : `<img src="${escapeHtml(url)}" alt="Photo" style="max-width:100%;max-height:75vh;object-fit:contain;">`
+          }
+        </div>
+      </div>
+    `);
+    document.getElementById('albPrevBtn')?.addEventListener('click', () => { if (curIdx > 0) showItem(curIdx - 1); });
+    document.getElementById('albNextBtn')?.addEventListener('click', () => { if (curIdx < items.length - 1) showItem(curIdx + 1); });
+    document.getElementById('albSaveBtn')?.addEventListener('click', async () => {
+      try {
+        showToast(`Saving ${fname}...`);
+        await downloadMediaToDevice(url, fname);
+        showToast('Saved to downloads');
+      } catch (e) { showToast(e?.message || 'Save failed'); }
+    });
+    document.getElementById('albFwdBtn')?.addEventListener('click', () => {
+      closeAppModal();
+      openForwardModal(msg);
+    });
+    document.getElementById('albShareBtn')?.addEventListener('click', () => {
+      shareMediaOrMessage({ resolvedUrl: url, filename: fname, mimeType: msg.mimeType || (isVid ? 'video/mp4' : 'image/jpeg') }).catch(() => {});
+    });
+  };
+  showItem(curIdx);
 }
 
 function openPhotoLightbox(url, msg) {
@@ -3182,6 +3277,28 @@ function openForwardModal(msg) {
 }
 
 function hydrateMediaNode(container, msg) {
+  if (msg.isOptimistic && msg.localPreviewUrl) {
+    if (msg.type === 'VIDEO') {
+      container.innerHTML = `
+        <div class="nc-video-bubble-wrap" style="position:relative;border-radius:14px;overflow:hidden;background:#0F172A;min-width:220px;">
+          <video src="${escapeHtml(msg.localPreviewUrl)}" muted playsInline preload="metadata" style="width:100%;max-height:240px;display:block;border-radius:14px;object-fit:cover;"></video>
+          <div class="nc-upload-overlay">
+            <div class="nc-spinner" style="width:24px;height:24px;border-color:rgba(255,255,255,0.3);border-top-color:#fff;"></div>
+            <span data-opt-pct="${escapeHtml(msg.id)}">${Math.round(msg.uploadPct || 0)}%</span>
+          </div>
+        </div>`;
+    } else {
+      container.innerHTML = `
+        <div style="position:relative;border-radius:14px;overflow:hidden;">
+          <img src="${escapeHtml(msg.localPreviewUrl)}" class="nc-media-img" alt="Uploading photo">
+          <div class="nc-upload-overlay">
+            <div class="nc-spinner" style="width:24px;height:24px;border-color:rgba(255,255,255,0.3);border-top-color:#fff;"></div>
+            <span data-opt-pct="${escapeHtml(msg.id)}">${Math.round(msg.uploadPct || 0)}%</span>
+          </div>
+        </div>`;
+    }
+    return;
+  }
   if (!msg.mediaUrl || msg.deletedForEveryone) return;
   const cached = resolvedMediaUrls.get(msg.id);
 
@@ -3293,6 +3410,124 @@ function hydrateMediaNode(container, msg) {
     .catch(() => renderRetry('Unable to load media'));
 }
 
+function buildWebTimelineEntries(msgs = []) {
+  const entries = [];
+  let i = 0;
+  while (i < msgs.length) {
+    const first = msgs[i];
+    const eligible = !first.deletedForEveryone && (first.type === 'IMAGE' || first.type === 'VIDEO');
+    if (!eligible) {
+      entries.push({ kind: 'single', msg: first, timestamp: first.createdAt });
+      i++;
+      continue;
+    }
+    const group = [first];
+    const senderKey = first.senderId || '__self';
+    const firstDay = formatDateLabel(first.createdAt);
+    let j = i + 1;
+    while (j < msgs.length) {
+      const next = msgs[j];
+      const nextEligible = !next.deletedForEveryone && (next.type === 'IMAGE' || next.type === 'VIDEO');
+      const withinWindow = Math.abs((next.createdAt || 0) - (group[group.length - 1].createdAt || 0)) <= 30000;
+      if (nextEligible && (next.senderId || '__self') === senderKey && formatDateLabel(next.createdAt) === firstDay && withinWindow) {
+        group.push(next);
+        j++;
+      } else {
+        break;
+      }
+    }
+    if (group.length >= 2) {
+      entries.push({ kind: 'album', items: group, timestamp: group[0].createdAt });
+    } else {
+      entries.push({ kind: 'single', msg: first, timestamp: first.createdAt });
+    }
+    i = j;
+  }
+  return entries;
+}
+
+function renderChatSelectionBar(conv, combinedMsgs) {
+  const bar = document.getElementById('chatSelectionBar');
+  if (!bar) return;
+  const selIds = appState.selectedMessageIds;
+  if (!conv || !selIds || selIds.size === 0) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const selectedMsgs = combinedMsgs.filter((m) => selIds.has(m.id) && !m.isOptimistic);
+  const savable = selectedMsgs.filter((m) => !m.deletedForEveryone && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(m.type));
+  bar.style.display = 'flex';
+  bar.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button type="button" id="selExitBtn" class="nc-icon-btn" style="width:30px;height:30px;" title="Cancel">✕</button>
+      <strong style="font-size:13.5px;color:var(--nc-purple);">Selected (${selIds.size})</strong>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" id="selAllBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;">${selIds.size === combinedMsgs.filter((m) => !m.isOptimistic).length ? 'Clear' : 'Select All'}</button>
+      ${savable.length ? `<button type="button" id="selSaveBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-purple);">Save (${savable.length})</button>` : ''}
+      <button type="button" id="selDeleteBtn" class="nc-btn-secondary" style="height:30px;padding:0 10px;font-size:12px;color:var(--nc-error);border-color:rgba(239,68,68,0.35);">Delete</button>
+    </div>
+  `;
+  document.getElementById('selExitBtn')?.addEventListener('click', () => {
+    appState.selectedMessageIds.clear();
+    renderMessages();
+  });
+  document.getElementById('selAllBtn')?.addEventListener('click', () => {
+    const selectable = combinedMsgs.filter((m) => !m.isOptimistic).map((m) => m.id);
+    if (selIds.size === selectable.length) appState.selectedMessageIds.clear();
+    else appState.selectedMessageIds = new Set(selectable);
+    renderMessages();
+  });
+  document.getElementById('selSaveBtn')?.addEventListener('click', async () => {
+    let savedCount = 0;
+    for (const m of savable) {
+      try {
+        const u = resolvedMediaUrls.get(m.id) || await resolveMediaDownloadUrl(m.mediaUrl);
+        if (u) {
+          resolvedMediaUrls.set(m.id, u);
+          const ext = m.type === 'VIDEO' ? 'mp4' : m.type === 'IMAGE' ? 'jpg' : 'pdf';
+          await downloadMediaToDevice(u, m.fileName || `netchat_${m.id}.${ext}`);
+          savedCount++;
+        }
+      } catch {}
+    }
+    appState.selectedMessageIds.clear();
+    renderMessages();
+    showToast(savedCount > 0 ? `Saved ${savedCount} file(s)` : 'Could not save selected media');
+  });
+  document.getElementById('selDeleteBtn')?.addEventListener('click', () => {
+    const allOutActive = selectedMsgs.length > 0 && selectedMsgs.every((m) => m.senderId === currentUser?.uid && !m.deletedForEveryone);
+    openAppModal(`
+      <h3>Delete ${selectedMsgs.length} ${selectedMsgs.length === 1 ? 'message' : 'messages'}?</h3>
+      <p style="font-size:13px;color:var(--nc-text-dim);margin-bottom:14px;">${allOutActive ? 'Delete for everyone in this chat or only hide on this device.' : 'Selected messages will be removed on this device.'}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="closeAppModalBtn" class="nc-btn-secondary">Cancel</button>
+        <button type="button" id="bulkDelMeBtn" class="nc-btn-secondary">Delete for me</button>
+        ${allOutActive ? '<button type="button" id="bulkDelEveryoneBtn" class="nc-btn-primary" style="background:var(--nc-error);height:38px;">Delete for everyone</button>' : ''}
+      </div>
+    `);
+    document.getElementById('bulkDelMeBtn')?.addEventListener('click', () => {
+      selectedMsgs.forEach((m) => store?.hideMessageForMe(m.id));
+      appState.selectedMessageIds.clear();
+      closeAppModal();
+      renderMessages();
+      showToast(`${selectedMsgs.length} hidden for me`);
+    });
+    document.getElementById('bulkDelEveryoneBtn')?.addEventListener('click', async () => {
+      try {
+        await bulkDeleteMessagesForEveryone(conv.chatId, selectedMsgs.map((m) => m.id));
+        appState.selectedMessageIds.clear();
+        closeAppModal();
+        renderMessages();
+        showToast(`Deleted ${selectedMsgs.length} message(s) for everyone`);
+      } catch (err) {
+        showToast(err?.message || 'Bulk delete failed');
+      }
+    });
+  });
+}
+
 function renderMessages() {
   renderMessagesListInto(document.getElementById('messagesArea'), getActiveConversation(), appState.messages, 1);
 }
@@ -3300,11 +3535,21 @@ function renderMessages() {
 function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
   if (!area || !conv) return;
 
+  const activeOpts = (appState.optimisticUploads || []).filter((o) => o.chatId === conv.chatId);
+  const combinedMsgs = activeOpts.length ? [...msgs, ...activeOpts] : msgs;
+  const allMediaInChat = combinedMsgs.filter((m) => !m.deletedForEveryone && (m.type === 'IMAGE' || m.type === 'VIDEO'));
+
+  if (paneNum === 1) {
+    renderChatSelectionBar(conv, combinedMsgs);
+  }
+  const selectionMode = paneNum === 1 && appState.selectedMessageIds.size > 0;
+  const selSig = paneNum === 1 ? [...appState.selectedMessageIds].sort().join(',') : '';
+
   const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 140;
 
-  const fingerprint = msgs
-    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.edited}:${m.deletedForEveryone}:${m.expiresAt || 0}:${getMessageStatusForUi(m, conv.peerUid, conv.isGroup)}`)
-    .join('|');
+  const fingerprint = combinedMsgs
+    .map((m) => `${m.id}:${m.text}:${m.mediaUrl || ''}:${m.uploadPct || 0}:${m.edited}:${m.deletedForEveryone}:${m.expiresAt || 0}:${getMessageStatusForUi(m, conv.peerUid, conv.isGroup)}`)
+    .join('|') + `|SEL:${selSig}`;
   if (area.dataset.fingerprint === fingerprint && area.dataset.chatId === conv.chatId) {
     return;
   }
@@ -3313,7 +3558,7 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
   area.dataset.fingerprint = fingerprint;
   area.dataset.chatId = conv.chatId;
 
-  if (msgs.length === 0) {
+  if (combinedMsgs.length === 0) {
     area.innerHTML = `<div class="nc-date-sep">Say hello to ${escapeHtml(conv.name)}!</div>`;
     return;
   }
@@ -3326,7 +3571,7 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
   };
 
   const existingNodes = new Map();
-  if (prevChatId === conv.chatId) {
+  if (prevChatId === conv.chatId && !selectionMode && !selSig) {
     area.querySelectorAll('.nc-msg-row[data-msg-id]').forEach((node) => {
       existingNodes.set(node.dataset.msgId, node);
     });
@@ -3334,9 +3579,17 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
 
   const frag = document.createDocumentFragment();
   let lastDateLabel = '';
+  const timelineEntries = buildWebTimelineEntries(combinedMsgs);
 
-  for (const msg of msgs) {
-    const dateLabel = formatDateLabel(msg.createdAt);
+  const toggleSelect = (id) => {
+    if (!id || String(id).startsWith('opt_')) return;
+    if (appState.selectedMessageIds.has(id)) appState.selectedMessageIds.delete(id);
+    else appState.selectedMessageIds.add(id);
+    renderMessages();
+  };
+
+  for (const entry of timelineEntries) {
+    const dateLabel = formatDateLabel(entry.timestamp);
     if (dateLabel !== lastDateLabel) {
       lastDateLabel = dateLabel;
       const sep = document.createElement('div');
@@ -3345,9 +3598,111 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
       frag.appendChild(sep);
     }
 
+    if (entry.kind === 'album') {
+      const items = entry.items;
+      const first = items[0];
+      const isOut = first.senderId === currentUser?.uid;
+      const row = document.createElement('div');
+      const albumAllSel = items.every((m) => appState.selectedMessageIds.has(m.id));
+      row.className = `nc-msg-row ${isOut ? 'out' : 'in'} ${albumAllSel ? 'selected' : ''}`;
+      const memberProf = conv.isGroup ? (conv.group?.members || []).find((m) => m.uid === first.senderId) : null;
+      const effSenderName = first.senderName || memberProf?.name || (conv.isGroup ? 'Member' : conv.name);
+      const effAvatarUrl = conv.isGroup ? (memberProf?.photoUrl || '') : conv.photoURL;
+      const incomingAvatarHtml = !isOut
+        ? `<div class="nc-msg-avatar" style="background:${escapeHtml(conv.isGroup ? getSenderColor(first.senderId) : (conv.color || 'var(--nc-purple)'))};">${effAvatarUrl
+          ? `<img src="${escapeHtml(effAvatarUrl)}" alt="${escapeHtml(effSenderName)}">`
+          : escapeHtml((effSenderName?.[0] || 'U').toUpperCase())
+        }</div>`
+        : '';
+      const clsCols = items.length === 2 ? 'cols-2' : items.length === 3 ? 'cols-3' : 'cols-4';
+      const visibleItems = items.slice(0, 4);
+      const extraCount = Math.max(0, items.length - 4);
+      const lastItem = items[items.length - 1];
+      const status = getMessageStatusForUi(lastItem, conv.peerUid, conv.isGroup);
+      const tickHtml = isOut && status ? `<span class="${status === 'READ' ? 'nc-tick-read' : ''}">${status === 'SENT' ? '✓' : '✓✓'}</span>` : '';
+
+      row.innerHTML = `
+        <div class="nc-msg-bubble-wrap" style="align-items:center;">
+          ${selectionMode ? `<button type="button" class="nc-select-check ${albumAllSel ? 'checked' : ''}" data-alb-chk="1">${albumAllSel ? '✓' : ''}</button>` : ''}
+          ${incomingAvatarHtml}
+          <div class="nc-bubble" style="padding:6px;">
+            ${conv.isGroup && !isOut ? `<div style="font-size:11.5px;font-weight:700;color:${getSenderColor(first.senderId)};margin:0 4px 4px;">${escapeHtml(effSenderName)}</div>` : ''}
+            <div class="nc-media-album ${clsCols}">
+              ${visibleItems.map((m, idx) => {
+                const isSel = appState.selectedMessageIds.has(m.id);
+                const moreBadge = idx === 3 && extraCount > 0 ? `<div class="nc-album-more-overlay">+${extraCount}</div>` : '';
+                const checkPill = selectionMode ? `<div class="nc-album-tile-check ${isSel ? 'checked' : ''}">${isSel ? '✓' : ''}</div>` : '';
+                return `<div class="nc-album-tile ${isSel ? 'selected' : ''}" data-tile-idx="${idx}">${checkPill}<div class="nc-album-media-slot" style="width:100%;height:100%;"></div>${moreBadge}</div>`;
+              }).join('')}
+            </div>
+            <div class="nc-msg-footer" style="padding:2px 4px 0;">
+              <span>${items.length} items • ${formatTime(lastItem.createdAt)}</span>
+              ${tickHtml}
+            </div>
+          </div>
+        </div>
+      `;
+      row.querySelector('[data-alb-chk]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        items.forEach((m) => {
+          if (albumAllSel) appState.selectedMessageIds.delete(m.id);
+          else appState.selectedMessageIds.add(m.id);
+        });
+        renderMessages();
+      });
+
+      visibleItems.forEach((m, idx) => {
+        const tileEl = row.querySelector(`[data-tile-idx="${idx}"]`);
+        const slot = tileEl?.querySelector('.nc-album-media-slot');
+        if (slot) {
+          if (m.isOptimistic && m.localPreviewUrl) {
+            slot.innerHTML = m.type === 'VIDEO'
+              ? `<video src="${escapeHtml(m.localPreviewUrl)}" muted playsInline style="width:100%;height:100%;object-fit:cover;"></video><div class="nc-upload-overlay"><span data-opt-pct="${escapeHtml(m.id)}">${Math.round(m.uploadPct || 0)}%</span></div>`
+              : `<img src="${escapeHtml(m.localPreviewUrl)}" alt="Photo"><div class="nc-upload-overlay"><span data-opt-pct="${escapeHtml(m.id)}">${Math.round(m.uploadPct || 0)}%</span></div>`;
+          } else {
+            const mediaSrcToLoad = m.type === 'VIDEO' ? (m.thumbnailUrl || m.mediaUrl) : m.mediaUrl;
+            const cachedUrl = resolvedMediaUrls.get(m.type === 'VIDEO' && m.thumbnailUrl ? `${m.id}_thumb` : m.id);
+            const paintTile = (u) => {
+              slot.innerHTML = `<img src="${escapeHtml(u || '')}" alt="Media" loading="lazy">${m.type === 'VIDEO' && !(idx === 3 && extraCount > 0) ? '<div class="nc-video-play-pill" style="width:34px;height:34px;font-size:13px;">▶</div>' : ''}`;
+            };
+            if (cachedUrl) paintTile(cachedUrl);
+            else {
+              slot.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;">${m.type === 'VIDEO' ? '▶ Video' : '...'}</div>`;
+              if (mediaSrcToLoad) {
+                resolveMediaDownloadUrl(mediaSrcToLoad).then((u) => {
+                  if (u) {
+                    resolvedMediaUrls.set(m.type === 'VIDEO' && m.thumbnailUrl ? `${m.id}_thumb` : m.id, u);
+                    paintTile(u);
+                  }
+                }).catch(() => {});
+              }
+            }
+          }
+        }
+        let holdTimer = null;
+        tileEl?.addEventListener('pointerdown', () => {
+          holdTimer = setTimeout(() => { holdTimer = null; toggleSelect(m.id); }, 480);
+        });
+        tileEl?.addEventListener('pointerup', () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } });
+        tileEl?.addEventListener('pointerleave', () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } });
+        tileEl?.addEventListener('click', () => {
+          if (selectionMode) {
+            toggleSelect(m.id);
+          } else {
+            const targetIdx = allMediaInChat.findIndex((x) => x.id === m.id);
+            openAlbumLightbox(allMediaInChat, targetIdx >= 0 ? targetIdx : 0);
+          }
+        });
+      });
+
+      frag.appendChild(row);
+      continue;
+    }
+
+    const msg = entry.msg;
     const isOut = msg.senderId === currentUser?.uid;
     const status = getMessageStatusForUi(msg, conv.peerUid, conv.isGroup);
-    const sig = `${msg.text}|${msg.mediaUrl || ''}|${msg.edited}|${msg.deletedForEveryone}|${status}`;
+    const sig = `${msg.text}|${msg.mediaUrl || ''}|${msg.uploadPct || 0}|${msg.edited}|${msg.deletedForEveryone}|${status}|${selSig}`;
     const existing = existingNodes.get(msg.id);
 
     if (existing && existing.dataset.sig === sig) {
@@ -3355,8 +3710,9 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
       continue;
     }
 
+    const isSelected = appState.selectedMessageIds.has(msg.id);
     const row = document.createElement('div');
-    row.className = `nc-msg-row ${isOut ? 'out' : 'in'}`;
+    row.className = `nc-msg-row ${isOut ? 'out' : 'in'} ${isSelected ? 'selected' : ''}`;
     row.dataset.msgId = msg.id;
     row.dataset.sig = sig;
 
@@ -3382,13 +3738,15 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
       }</div>`
       : '';
 
-    const showTextLine = msg.deletedForEveryone || msg.type === 'TEXT' || !msg.mediaUrl;
+    const showTextLine = msg.deletedForEveryone || msg.type === 'TEXT' || (!msg.mediaUrl && !msg.localPreviewUrl);
     const rawMsgText = String(msg.text || '');
     const isAutoPilotMsg = !msg.deletedForEveryone && /^✨\s*Auto-Pilot\s*[•:\-]/i.test(rawMsgText);
     const displayMsgText = isAutoPilotMsg ? rawMsgText.replace(/^✨\s*Auto-Pilot\s*[•:\-]\s*/i, '') : rawMsgText;
     const autoPilotBadgeHtml = isAutoPilotMsg ? '<div class="nc-autopilot-badge">✨ Auto-Pilot</div>' : '';
+    const isSavableSingle = !msg.deletedForEveryone && !msg.isOptimistic && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(msg.type);
     row.innerHTML = `
-      <div class="nc-msg-bubble-wrap">
+      <div class="nc-msg-bubble-wrap" style="align-items:center;">
+        ${selectionMode ? `<button type="button" class="nc-select-check ${isSelected ? 'checked' : ''}" data-act="toggle-sel">${isSelected ? '✓' : ''}</button>` : ''}
         ${incomingAvatarHtml}
         <div class="nc-bubble ${msg.deletedForEveryone ? 'deleted' : ''}">
           ${senderHeaderHtml}
@@ -3404,9 +3762,11 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
           </div>
         </div>
       </div>
-      ${!msg.deletedForEveryone
+      ${!msg.deletedForEveryone && !msg.isOptimistic && !selectionMode
         ? `<div class="nc-msg-actions">
+               <button type="button" class="nc-msg-action-btn" data-act="select">Select</button>
                <button type="button" class="nc-msg-action-btn" data-act="reply">Reply</button>
+               ${isSavableSingle ? '<button type="button" class="nc-msg-action-btn" data-act="save">Save</button>' : ''}
                <button type="button" class="nc-msg-action-btn" data-act="forward">Forward</button>
                <button type="button" class="nc-msg-action-btn" data-act="share">Share</button>
                ${isOut && msg.type === 'TEXT' ? '<button type="button" class="nc-msg-action-btn" data-act="edit">Edit</button>' : ''}
@@ -3416,9 +3776,43 @@ function renderMessagesListInto(area, conv, msgs, paneNum = 1) {
       }
     `;
 
-    if (msg.mediaUrl && !msg.deletedForEveryone) {
+    if ((msg.mediaUrl || msg.localPreviewUrl) && !msg.deletedForEveryone) {
       hydrateMediaNode(row.querySelector('.nc-media-slot'), msg);
     }
+
+    if (paneNum === 1 && !msg.isOptimistic) {
+      let rowHoldTimer = null;
+      row.addEventListener('pointerdown', (ev) => {
+        if (ev.target?.closest('button, a, video, audio')) return;
+        rowHoldTimer = setTimeout(() => { rowHoldTimer = null; toggleSelect(msg.id); }, 480);
+      });
+      row.addEventListener('pointerup', () => { if (rowHoldTimer) { clearTimeout(rowHoldTimer); rowHoldTimer = null; } });
+      row.addEventListener('pointerleave', () => { if (rowHoldTimer) { clearTimeout(rowHoldTimer); rowHoldTimer = null; } });
+      if (selectionMode) {
+        row.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          toggleSelect(msg.id);
+        });
+      }
+    }
+
+    row.querySelector('[data-act="toggle-sel"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleSelect(msg.id);
+    });
+    row.querySelector('[data-act="select"]')?.addEventListener('click', () => {
+      toggleSelect(msg.id);
+    });
+    row.querySelector('[data-act="save"]')?.addEventListener('click', async () => {
+      try {
+        const u = resolvedMediaUrls.get(msg.id) || await resolveMediaDownloadUrl(msg.mediaUrl);
+        if (!u) return showToast('Media URL unavailable');
+        resolvedMediaUrls.set(msg.id, u);
+        const ext = msg.type === 'VIDEO' ? 'mp4' : msg.type === 'IMAGE' ? 'jpg' : 'pdf';
+        await downloadMediaToDevice(u, msg.fileName || `netchat_${msg.id}.${ext}`);
+        showToast('Saved to downloads');
+      } catch (e) { showToast(e?.message || 'Save failed'); }
+    });
 
     row.querySelector('[data-act="reply"]')?.addEventListener('click', () => {
       const rep = {
@@ -3811,6 +4205,13 @@ window.addEventListener('visibilitychange', () => {
   }
 });
 
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && appState.selectedMessageIds.size > 0) {
+    appState.selectedMessageIds.clear();
+    renderMessages();
+  }
+});
+
 window.addEventListener('beforeunload', () => {
   if (currentUser) updatePresence(false);
 });
@@ -3861,6 +4262,7 @@ window.addEventListener('beforeunload', () => {
     }
 
     await syncCurrentUserRegistration(user);
+    prewarmIceServers().catch(() => {});
     userDocProfile = await getCurrentUserProfile();
     profileDocUnsub?.();
     profileDocUnsub = observeCurrentUserProfile(user.uid, (nextProf) => {

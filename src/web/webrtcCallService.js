@@ -124,6 +124,14 @@ async function fetchIceServers(forceRefresh = false) {
   return sanitized;
 }
 
+export async function prewarmIceServers() {
+  try {
+    return await fetchIceServers(false);
+  } catch {
+    return DEFAULT_ICE_SERVERS;
+  }
+}
+
 class WebTonePlayer {
   constructor() {
     this.ctx = null;
@@ -528,7 +536,7 @@ export class WebRtcCallController {
 
     this.pc = new RTCPeerConnection({
       iceServers,
-      iceCandidatePoolSize: 4,
+      iceCandidatePoolSize: 6,
       bundlePolicy: 'max-bundle',
       rtcpMuxPolicy: 'require',
     });

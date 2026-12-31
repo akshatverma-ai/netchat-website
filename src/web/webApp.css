@@ -1598,6 +1598,150 @@ a {
   flex-shrink: 0;
 }
 
+/* ================= STICKY SELECTION BAR, ALBUM GRID & UPLOAD RINGS ================= */
+.nc-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  border-bottom: 1.5px solid rgba(139, 92, 246, 0.35);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.12);
+  z-index: 5;
+}
+
+.nc-msg-row.selected {
+  background: rgba(139, 92, 246, 0.09);
+  border-radius: 14px;
+}
+
+.nc-select-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(139, 92, 246, 0.55);
+  background: rgba(255, 255, 255, 0.85);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  margin-right: 4px;
+}
+
+.nc-select-check.checked {
+  background: var(--nc-purple);
+  border-color: var(--nc-purple);
+}
+
+.nc-media-album {
+  display: grid;
+  gap: 4px;
+  width: min(290px, 68vw);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.nc-media-album.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.nc-media-album.cols-2 .nc-album-tile {
+  height: 145px;
+}
+
+.nc-media-album.cols-3 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 112px 112px;
+}
+
+.nc-media-album.cols-3 .nc-album-tile:first-child {
+  grid-row: span 2;
+  height: 228px;
+}
+
+.nc-media-album.cols-4 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.nc-media-album.cols-4 .nc-album-tile {
+  height: 118px;
+}
+
+.nc-album-tile {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0F172A;
+  cursor: pointer;
+}
+
+.nc-album-tile.selected {
+  outline: 2.5px solid var(--nc-purple);
+  outline-offset: -2.5px;
+}
+
+.nc-album-tile img,
+.nc-album-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nc-album-tile-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  background: rgba(15, 23, 42, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.nc-album-tile-check.checked {
+  background: var(--nc-purple);
+}
+
+.nc-album-more-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.62);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nc-upload-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.52);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .nc-composer-input {
   flex: 1;
   min-height: 36px;

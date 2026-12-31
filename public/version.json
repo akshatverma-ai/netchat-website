@@ -1,13 +1,13 @@
 {
-  "versionName": "2.16.0",
-  "versionCode": 58,
-  "apkUrl": "https://netchatx.vercel.app/Netchat.apk?v=58",
-  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=58",
-  "releaseNotes": "Netchat v2.16.0 (Build 58):\n• Fixed In-App OTA Updates: Manifest now supplies apkUrl alongside downloadUrl with exact APK SHA-256 and byte size matching the signed Build 58 release.\n• Hardened PackageInstaller & Unknown Sources Flow: Supports ContextWrapper unwrapping, persistent unknown-sources resume across process restarts, FileProvider cache-root fallback, and ACTION_INSTALL_PACKAGE fallback.",
+  "versionName": "2.17.0",
+  "versionCode": 59,
+  "apkUrl": "https://netchatx.vercel.app/Netchat.apk?v=59",
+  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=59",
+  "releaseNotes": "Netchat v2.17.0 (Build 59):\n• Ultra-Fast Media & Video Streaming: Optimistic progress ring, JPEG/first-frame thumbnail compression, HTTP 206 Range streaming & immutable CDN caching.\n• Instant Voice & Video Calls: Pre-warmed TURN ICE pool (6), main-thread audio focus/camera binding, and automatic ICE restart.\n• WhatsApp-Style Grouped Media Albums & Swipeable Viewer: Collage grid bubbles with swipeable pinch-to-zoom & ExoPlayer playback.\n• One-Tap Save to Gallery & Multi-Select Bulk Delete: MediaStore gallery saving and long-press multi-select tick with batched delete.",
   "isMandatory": false,
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
-  "apkSizeBytes": 23464353,
-  "sha256": "8C57B7A4042A40851C91274889D4C66CFFA889574F1A779731194B1CEC5EEDA4",
-  "releaseDate": "2026-12-25"
+  "apkSizeBytes": 23513515,
+  "sha256": "A7BB8A47DD883D9535AD6EFE9ADDB455790D3501D755E6C7D2316648EE901821",
+  "releaseDate": "2026-12-31"
 }

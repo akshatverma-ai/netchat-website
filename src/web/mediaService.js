@@ -60,7 +60,7 @@ export function normalizeUploadMime(file, mediaType) {
  */
 export async function compressImageIfNeeded(file) {
   const mime = (file?.type || '').toLowerCase();
-  if (mime === 'image/gif' || file.size < 450 * 1024) return file;
+  if (mime === 'image/gif' || file.size < 180 * 1024) return file;
 
   return new Promise((resolve) => {
     const img = new Image();
@@ -97,7 +97,7 @@ export async function compressImageIfNeeded(file) {
           resolve(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }));
         },
         'image/jpeg',
-        0.84
+        0.80
       );
     };
     img.onerror = () => {

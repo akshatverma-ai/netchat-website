@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   query,
   where,
   orderBy,
@@ -471,6 +472,57 @@ export async function deleteMessageForEveryone(chatId, msgId) {
         updatedAt: now,
       });
     } catch { }
+  }
+}
+
+export async function bulkDeleteMessagesForEveryone(chatId, msgIds = []) {
+  const cleanIds = [...new Set((msgIds || []).filter(Boolean))];
+  if (!chatId || cleanIds.length === 0) return;
+  const now = Timestamp.now();
+
+  for (let i = 0; i < cleanIds.length; i += 400) {
+    const chunk = cleanIds.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((id) => {
+      batch.update(doc(db, 'chats', chatId, 'messages', id), {
+        text: 'This message was deleted',
+        deletedForEveryone: true,
+        deletedAt: now,
+        updatedAt: now,
+      });
+    });
+    await batch.commit();
+  }
+
+  try {
+    const q = query(collection(db, 'chats', chatId, 'messages'), orderBy('createdAt', 'desc'), limit(20));
+    const snap = await getDocs(q);
+    let newestDoc = null;
+    let prevActiveDoc = null;
+    snap.forEach((d) => {
+      const m = d.data() || {};
+      if (!newestDoc) newestDoc = { id: d.id, ...m };
+      if (!prevActiveDoc && !m.deletedForEveryone) prevActiveDoc = { id: d.id, ...m };
+    });
+    const delSet = new Set(cleanIds);
+    const nextText = !newestDoc
+      ? ''
+      : (delSet.has(newestDoc.id) || newestDoc.deletedForEveryone)
+        ? (prevActiveDoc
+          ? (prevActiveDoc.type && prevActiveDoc.type !== 'TEXT'
+            ? `[${String(prevActiveDoc.type).toLowerCase()}] ${prevActiveDoc.text || ''}`.trim()
+            : (prevActiveDoc.text || ''))
+          : '🚫 This message was deleted')
+        : (newestDoc.text || '');
+    await updateDoc(doc(db, 'chats', chatId), {
+      lastMessageText: nextText.slice(0, 300),
+      updatedAt: now,
+    });
+  } catch {
+    await updateDoc(doc(db, 'chats', chatId), {
+      lastMessageText: '🚫 This message was deleted',
+      updatedAt: now,
+    }).catch(() => {});
   }
 }
 
