@@ -168,6 +168,13 @@ export async function proxyMediaRequest(req, res, { isShortMediaAlias = false } 
       if (json.avatarUrl && typeof json.avatarUrl === 'string' && json.avatarUrl.startsWith('/v1/media/')) {
         json.avatarUrl = `${publicOrigin}/api/media${json.avatarUrl.replace(/^\/v1\/media/, '')}`;
       }
+      if (json.downloadUrl && typeof json.downloadUrl === 'string' && json.downloadUrl.startsWith(CF_MEDIA_BASE)) {
+        const tail = json.downloadUrl.slice(CF_MEDIA_BASE.length);
+        json.directDownloadUrl = json.downloadUrl;
+        json.downloadUrl = tail.startsWith('/v1/media/')
+          ? `${publicOrigin}/api/media${tail.slice('/v1/media'.length)}`
+          : `${publicOrigin}/api/netchat-media${tail}`;
+      }
       // For <= 4 MB files, also proxy the signed PUT through Vercel so phones don't even resolve workers.dev
       if (json.uploadUrl && typeof json.uploadUrl === 'string' && json.uploadUrl.startsWith(CF_MEDIA_BASE)) {
         let declaredSize = 0;

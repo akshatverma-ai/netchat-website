@@ -1,13 +1,13 @@
 {
-  "versionName": "2.17.0",
-  "versionCode": 59,
-  "apkUrl": "https://netchatx.vercel.app/Netchat.apk?v=59",
-  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=59",
-  "releaseNotes": "Netchat v2.17.0 (Build 59):\n• Ultra-Fast Media & Video Streaming: Optimistic progress ring, JPEG/first-frame thumbnail compression, HTTP 206 Range streaming & immutable CDN caching.\n• Instant Voice & Video Calls: Pre-warmed TURN ICE pool (6), main-thread audio focus/camera binding, and automatic ICE restart.\n• WhatsApp-Style Grouped Media Albums & Swipeable Viewer: Collage grid bubbles with swipeable pinch-to-zoom & ExoPlayer playback.\n• One-Tap Save to Gallery & Multi-Select Bulk Delete: MediaStore gallery saving and long-press multi-select tick with batched delete.",
+  "versionName": "2.18.0",
+  "versionCode": 60,
+  "apkUrl": "https://netchatx.vercel.app/Netchat.apk?v=60",
+  "downloadUrl": "https://netchatx.vercel.app/Netchat.apk?v=60",
+  "releaseNotes": "Netchat v2.18.0 (Build 60):\n• Fixed Black Photo & Video Viewer: Local media paths remain local without remote URL mangling, expired auth tokens auto-refresh, and viewer dialogs display loading & retry controls instead of black screens.\n• Fixed Save to Gallery Black/Corrupted Images: Content-Type & BitmapFactory decode validation plus MediaStore stream flush and automatic pending-row cleanup on error.\n• WhatsApp-Speed Photo Compression: Outgoing gallery/camera photos auto-compress to <=1280px (75% JPEG, ~150-300 KB) with EXIF orientation & alpha flattening before background upload.",
   "isMandatory": false,
   "forceUpdate": false,
   "minSupportedVersionCode": 1,
-  "apkSizeBytes": 23513515,
-  "sha256": "A7BB8A47DD883D9535AD6EFE9ADDB455790D3501D755E6C7D2316648EE901821",
+  "apkSizeBytes": 23513523,
+  "sha256": "5115B9B445D56D0A70CBB0CFD431E112019A658CF22404827E756402405FF878",
   "releaseDate": "2026-12-31"
 }

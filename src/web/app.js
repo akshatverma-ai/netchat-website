@@ -2866,14 +2866,31 @@ function openAlbumLightbox(items, startIdx = 0) {
             <button type="button" id="closeAppModalBtn" class="nc-lightbox-btn">✕</button>
           </div>
         </div>
-        <div style="background:#000;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;max-height:76vh;">
+        <div id="albMediaWrap" style="background:#000;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:240px;max-height:76vh;position:relative;">
           ${isVid
-            ? `<video src="${escapeHtml(url)}" controls playsinline autoplay style="width:100%;max-height:75vh;background:#000;"></video>`
-            : `<img src="${escapeHtml(url)}" alt="Photo" style="max-width:100%;max-height:75vh;object-fit:contain;">`
+            ? `<video id="albMediaEl" src="${escapeHtml(url)}" controls playsinline autoplay style="width:100%;max-height:75vh;background:#000;"></video>`
+            : `<img id="albMediaEl" src="${escapeHtml(url)}" alt="Photo" style="max-width:100%;max-height:75vh;object-fit:contain;">`
           }
+          <div id="albMediaErr" style="display:none;flex-direction:column;align-items:center;gap:10px;padding:24px;color:#fff;text-align:center;">
+            <span style="font-size:14px;opacity:0.9;">Unable to load ${isVid ? 'video' : 'photo'}.</span>
+            <button type="button" id="albRetryBtn" class="nc-lightbox-btn">Retry</button>
+          </div>
         </div>
       </div>
     `);
+    const albEl = document.getElementById('albMediaEl');
+    const albErr = document.getElementById('albMediaErr');
+    if (albEl && albErr) {
+      albEl.addEventListener('error', () => {
+        if (!msg.isOptimistic) resolvedMediaUrls.delete(msg.id);
+        albEl.style.display = 'none';
+        albErr.style.display = 'flex';
+      });
+      document.getElementById('albRetryBtn')?.addEventListener('click', () => {
+        if (!msg.isOptimistic) resolvedMediaUrls.delete(msg.id);
+        showItem(curIdx);
+      });
+    }
     document.getElementById('albPrevBtn')?.addEventListener('click', () => { if (curIdx > 0) showItem(curIdx - 1); });
     document.getElementById('albNextBtn')?.addEventListener('click', () => { if (curIdx < items.length - 1) showItem(curIdx + 1); });
     document.getElementById('albSaveBtn')?.addEventListener('click', async () => {
@@ -2899,6 +2916,11 @@ function openPhotoLightbox(url, msg) {
   const img = document.getElementById('webImagePreview');
   const meta = document.getElementById('imgModalMeta');
   if (!modal || !img) return;
+  img.onerror = () => {
+    if (msg?.id) resolvedMediaUrls.delete(msg.id);
+    if (meta) meta.textContent = 'Could not load photo — try reopening or saving';
+    showToast('Could not load photo');
+  };
   img.src = url;
   const sz = msg?.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
   if (meta) meta.textContent = `${msg?.fileName || 'Photo'}${sz}`;
@@ -2926,6 +2948,11 @@ function openVideoLightbox(url, msg) {
   const player = document.getElementById('webVideoPlayer');
   const meta = document.getElementById('vidModalMeta');
   if (!modal || !player) return;
+  player.onerror = () => {
+    if (msg?.id) resolvedMediaUrls.delete(msg.id);
+    if (meta) meta.textContent = 'Could not load video — try downloading';
+    showToast('Unable to stream video');
+  };
   player.src = url;
   player.play().catch(() => { });
   const sz = msg?.fileSizeBytes > 0 ? ` • ${formatFileSize(msg.fileSizeBytes)}` : '';
